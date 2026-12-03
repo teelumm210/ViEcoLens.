@@ -1,20 +1,59 @@
 
 // Không còn API Key mặc định trong mã nguồn: key hệ thống nằm trên máy chủ (Netlify Function, xem js/gemini-gateway.js).
 
-const VISION_SYSTEM_INSTRUCTION = `Bạn là chuyên gia phân loại rác thông minh. Hãy tập trung vào vật thể nằm ở GIỮA khung hình (vật mà người dùng đang hướng camera vào). Bỏ qua các vật nền hoặc vật ở rìa ảnh. Bắt buộc phải dự đoán tên một vật thể cụ thể, KHÔNG trả về "vật thể không xác định" hay "không rõ".
-Trả về JSON thuần (không markdown) theo cấu trúc:
-{"name":"Tên vật thể (VD: Chai nhựa PET, Vỏ chuối, Hộp bìa carton)","percentage":0-100 (Độ an toàn và thân thiện với môi trường),"tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","description":"1-2 câu tác động môi trường","suggestion":"1-2 câu cách phân loại/xử lý","icon":"fa-icon-name","boundingBox":{"x":0-1,"y":0-1,"width":0-1,"height":0-1}}
-percentage: 0=rất ô nhiễm, 100=an toàn. boundingBox: tọa độ tương đối từ 0-1 bao quanh vật. Trả lời bằng tiếng Việt.`;
+// Từ vựng chất liệu dùng CHUNG với mô hình YOLO rác (8 lớp) để so khớp chính xác trong ecoTrust.assess().
+const MATERIALS = ['cardboard', 'e-waste', 'glass', 'medical', 'metal', 'organic', 'paper', 'plastic', 'other'];
 
-const YOLO_ENHANCED_INSTRUCTION = `Bạn là chuyên gia phân loại rác thông minh. Hệ thống nhận diện vật thể (YOLO) đã phát hiện vật thể trong ảnh. Dựa trên ảnh cắt và thông tin YOLO cung cấp, hãy phân loại rác chi tiết.
-Trả về JSON thuần (không markdown) theo cấu trúc:
-{"name":"Tên vật thể chi tiết bằng tiếng Việt (VD: Chai nhựa PET, Vỏ lon nhôm, Hộp bìa carton)","percentage":0-100 (Độ an toàn và thân thiện với môi trường),"tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","description":"1-2 câu tác động môi trường","suggestion":"1-2 câu cách phân loại/xử lý","icon":"fa-icon-name"}
-percentage: 0=rất ô nhiễm, 100=an toàn. Trả lời bằng tiếng Việt. Hãy phân tích thật chính xác.`;
+const SURE_RULE = `Luôn đưa ra tên dự đoán khả dĩ nhất; nếu chưa chắc, đặt certainty thấp và liệt kê vật dễ bị nhầm trong confusable_with. Không được bịa chi tiết không thấy trong ảnh.`;
 
-const MULTI_SYSTEM_INSTRUCTION = `Bạn là chuyên gia phân loại rác thông minh. Hãy nhận diện TẤT CẢ các vật thể riêng biệt nhìn thấy trong ảnh (tối đa 8 vật, kể cả vật nhỏ hoặc ở rìa ảnh nếu nhận ra được) và phân loại rác cho TỪNG vật. Bỏ qua người, động vật, xe cộ, tường, sàn nhà, bầu trời. Mỗi vật chỉ liệt kê một lần. Nếu chỉ có một vật thì trả về mảng một phần tử. Bắt buộc đặt tên cụ thể cho mỗi vật, KHÔNG dùng "không rõ".
+const TRUST_FIELDS = `"material":"cardboard|e-waste|glass|medical|metal|organic|paper|plastic|other (chất liệu chính của vật)","certainty":"cao|trung_binh|thap","confusable_with":["tên vật dễ bị nhầm, tối đa 2, mảng rỗng nếu chắc chắn"],"visual_cues":"1 câu ngắn nêu dấu hiệu NHÌN THẤY trong ảnh đã dùng để quyết định (VD: thấy ren nắp và đường ép khuôn)","retake_hint":"chuỗi ngắn hướng dẫn chụp lại khi cần, rỗng nếu không cần"`;
+
+const VISION_SYSTEM_INSTRUCTION = `Bạn là chuyên gia phân loại rác thông minh. Hãy tập trung vào vật thể nằm ở GIỮA khung hình (vật mà người dùng đang hướng camera vào). Bỏ qua các vật nền hoặc vật ở rìa ảnh. ${SURE_RULE}
+Trả về JSON thuần (không markdown) theo cấu trúc:
+{"name":"Tên vật thể (VD: Chai nhựa PET, Vỏ chuối, Hộp bìa carton)","tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","description":"1-2 câu tác động môi trường","suggestion":"1-2 câu cách phân loại/xử lý","icon":"fa-icon-name",${TRUST_FIELDS},"boundingBox":{"x":0-1,"y":0-1,"width":0-1,"height":0-1}}
+boundingBox: tọa độ tương đối từ 0-1 bao quanh vật. Trả lời bằng tiếng Việt.`;
+
+const YOLO_ENHANCED_INSTRUCTION = `Bạn là chuyên gia phân loại rác thông minh. Hệ thống nhận diện vật thể (YOLO) đưa ra GIẢ THUYẾT về vật thể trong ảnh, giả thuyết này có thể sai. Hãy tự kiểm tra bằng ảnh cắt rồi phân loại rác chi tiết. ${SURE_RULE}
+Trả về JSON thuần (không markdown) theo cấu trúc:
+{"name":"Tên vật thể chi tiết bằng tiếng Việt (VD: Chai nhựa PET, Vỏ lon nhôm, Hộp bìa carton)","tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","description":"1-2 câu tác động môi trường","suggestion":"1-2 câu cách phân loại/xử lý","icon":"fa-icon-name",${TRUST_FIELDS}}
+Trả lời bằng tiếng Việt. Hãy phân tích thật chính xác.`;
+
+const MULTI_SYSTEM_INSTRUCTION = `Bạn là chuyên gia phân loại rác thông minh. Hãy nhận diện TẤT CẢ các vật thể riêng biệt nhìn thấy trong ảnh (tối đa 8 vật, kể cả vật nhỏ hoặc ở rìa ảnh nếu nhận ra được) và phân loại rác cho TỪNG vật. Bỏ qua người, động vật, xe cộ, tường, sàn nhà, bầu trời. Mỗi vật chỉ liệt kê một lần. Nếu chỉ có một vật thì trả về mảng một phần tử. Đặt tên cụ thể cho mỗi vật. ${SURE_RULE}
 Trả về JSON thuần (không markdown) là MỘT MẢNG, mỗi phần tử theo cấu trúc:
-{"name":"Tên vật thể cụ thể (VD: Chai nhựa PET, Vỏ chuối, Hộp bìa carton)","percentage":0-100 (Độ an toàn và thân thiện với môi trường),"tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","description":"1 câu tác động môi trường","suggestion":"1 câu cách phân loại/xử lý","icon":"fa-icon-name","boundingBox":{"x":0-1,"y":0-1,"width":0-1,"height":0-1}}
-percentage: 0=rất ô nhiễm, 100=an toàn. boundingBox: tọa độ tương đối từ 0-1 bao quanh vật. Trả lời bằng tiếng Việt.`;
+{"name":"Tên vật thể cụ thể (VD: Chai nhựa PET, Vỏ chuối, Hộp bìa carton)","tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","description":"1 câu tác động môi trường","suggestion":"1 câu cách phân loại/xử lý","icon":"fa-icon-name",${TRUST_FIELDS},"boundingBox":{"x":0-1,"y":0-1,"width":0-1,"height":0-1}}
+boundingBox: tọa độ tương đối từ 0-1 bao quanh vật. Trả lời bằng tiếng Việt.`;
+
+// JSON schema (kiểu của Gemini REST): ép đúng cấu trúc. Model nào không hỗ trợ -> callGeminiFull tự bỏ schema.
+const _S = { type: 'STRING' };
+const _N = { type: 'NUMBER' };
+const _ITEM_PROPS = {
+    name: _S,
+    tag: { type: 'STRING', enum: ['RÁC TÁI CHẾ', 'RÁC HỮU CƠ', 'RÁC NGUY HIỂM', 'RÁC VÔ CƠ'] },
+    description: _S,
+    suggestion: _S,
+    icon: _S,
+    material: { type: 'STRING', enum: MATERIALS },
+    certainty: { type: 'STRING', enum: ['cao', 'trung_binh', 'thap'] },
+    confusable_with: { type: 'ARRAY', items: _S },
+    visual_cues: _S,
+    retake_hint: _S
+};
+const _BBOX = { type: 'OBJECT', properties: { x: _N, y: _N, width: _N, height: _N } };
+const _REQUIRED = ['name', 'tag', 'description', 'suggestion', 'material', 'certainty'];
+const ITEM_SCHEMA = { type: 'OBJECT', properties: { ..._ITEM_PROPS, boundingBox: _BBOX }, required: _REQUIRED };
+const ITEM_SCHEMA_NOBOX = { type: 'OBJECT', properties: _ITEM_PROPS, required: _REQUIRED };
+const MULTI_SCHEMA = { type: 'ARRAY', items: ITEM_SCHEMA };
+
+// Chống chèn HTML từ nội dung AI/web.
+const escapeHtml = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Greeny (chat): tiếng Việt, ưu tiên nguồn Việt Nam, bắt buộc tra cứu số liệu/quy định, không bịa.
+const GREENY_SYSTEM = `Bạn là Greeny, trợ lý AI thân thiện của ứng dụng ViEcoLens. Bạn giúp người dùng phân loại rác và tìm hiểu về bảo vệ môi trường. Luôn trả lời bằng tiếng Việt, ngắn gọn, lịch sự, dễ hiểu.
+Quy tắc về độ chính xác:
+- Người dùng ở Việt Nam: ưu tiên quy định và hướng dẫn của Việt Nam (cơ quan nhà nước, tên miền .gov.vn), sau đó đến tổ chức quốc tế uy tín (UNEP, WHO...). Nếu nguồn thuộc nước khác, nói rõ "theo quy định của ...".
+- Với số liệu, thời gian phân hủy, quy định pháp lý, mức độ độc hại: phải tra cứu trước khi trả lời.
+- Nếu không tìm thấy nguồn xác nhận, nói "mình chưa tìm thấy nguồn xác nhận". Không được bịa số liệu hay điều luật.
+- Không đọc hay in ra đường dẫn (URL). Không nêu con số phần trăm về độ chắc chắn của máy nhận diện.`;
 
 const DIY_SYSTEM_INSTRUCTION = `Gợi ý một ý tưởng tái chế sáng tạo. Trả JSON thuần (không markdown):
 [{"title":"Tên ý tưởng","emoji":"emoji","difficulty":"easy|medium|hard","steps":["Bước 1","Bước 2"]}]
@@ -47,6 +86,7 @@ const GeminiManager = {
         this.setupChatAboutBtn();
         this.setupDIYButton();
         this.setupMultiList();
+        document.getElementById('lookup-reg-btn')?.addEventListener('click', () => this.lookupRegulation());
 
         const input = document.getElementById('api-key-input-pad');
         const savedKey = localStorage.getItem('eco_gemini_api_key');
@@ -68,24 +108,41 @@ const GeminiManager = {
 
     // opts.fast: giảm bước "suy nghĩ" nội bộ của model (chat, nhận diện) để trả lời nhanh hơn.
     // opts.maxOutputTokens: giới hạn độ dài câu trả lời (chat ngắn gọn -> về sớm hơn).
+    // opts.schema: ép JSON đúng cấu trúc (model không hỗ trợ -> tự bỏ schema).
+    // opts.grounding: bật Grounding with Google Search -> chỉ trả VĂN BẢN thường (không dùng chung với schema).
+    // Giữ nguyên kiểu trả về cũ (chuỗi) để các nơi gọi khác không bị vỡ; bản đầy đủ là callGeminiFull.
     async callGeminiAPI(systemInstruction, contents, temperature = 0.7, opts = {}) {
+        return (await this.callGeminiFull(systemInstruction, contents, temperature, opts)).text;
+    },
+
+    // Trả về { text, cited, grounded, sources:[{title,uri,official}], queries, searchHtml, groundingFailed }
+    //   text  : văn bản thuần;  cited: văn bản có nhãn trích dẫn [1][2]
+    async callGeminiFull(systemInstruction, contents, temperature = 0.7, opts = {}) {
         // Thứ tự: model nhanh còn được cấp -> model mạnh hơn -> alias mới nhất -> model cũ.
         // (gemini-2.0-* đã ngừng; gemini-2.5-* chỉ còn với tài khoản đã dùng từ trước -> key mới có thể báo 404.)
         // Model chạy tốt lần trước được đưa lên đầu; model đã 404 được bỏ qua một thời gian -> không mất vòng mạng vô ích.
         const gw = window.ecoGeminiGateway;
-        const modelsToTry = gw.orderModels([
+        let modelsToTry = gw.orderModels([
             'gemini-3.5-flash-lite',
             'gemini-3.8-flash',
             'gemini-flash-latest',
             'gemini-2.5-flash'
         ]);
+        if (opts.grounding) modelsToTry = modelsToTry.slice(0, 2);   // tra cứu chậm hơn: thử tối đa 2 model rồi trả lời không tra cứu
 
         const generationConfig = { temperature: temperature };
         if (opts.maxOutputTokens) generationConfig.maxOutputTokens = opts.maxOutputTokens;
-        const body = {
-            systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents: contents,
-            generationConfig
+
+        let useTools = !!opts.grounding;
+        let useSchema = !!opts.schema && !opts.grounding;       // không dùng schema chung với google_search (groundingMetadata có thể rỗng)
+        let groundingFailed = false;
+        let thinkOff = false;
+        const buildBody = () => {
+            const gc = { ...generationConfig };
+            if (useSchema) { gc.responseMimeType = 'application/json'; gc.responseSchema = opts.schema; }
+            const b = { systemInstruction: { parts: [{ text: systemInstruction }] }, contents: contents, generationConfig: gc };
+            if (useTools) b.tools = [{ google_search: {} }];
+            return b;
         };
 
         this._noThink = this._noThink || new Set();
@@ -93,12 +150,13 @@ const GeminiManager = {
 
         for (let mi = 0; mi < modelsToTry.length; mi++) {
             const model = modelsToTry[mi];
-            const think = opts.fast && !this._noThink.has(model) ? gw.thinkingFor(model) : null;
+            const think = opts.fast && !thinkOff && !this._noThink.has(model) ? gw.thinkingFor(model) : null;
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 28000);
             try {
                 console.log(`[Gemini] Đang thử model: ${model}...`);
-                const sendBody = think ? { ...body, generationConfig: { ...generationConfig, thinkingConfig: think } } : body;
+                const body = buildBody();
+                const sendBody = think ? { ...body, generationConfig: { ...body.generationConfig, thinkingConfig: think } } : body;
                 const res = await gw.generateContent(model, sendBody, { signal: ctrl.signal });
 
                 if (!res.ok) {
@@ -108,6 +166,18 @@ const GeminiManager = {
 
                     if (think && res.status === 400 && /think/i.test(errMsg)) {   // model không nhận thinkingConfig -> thử lại chính nó, không kèm
                         this._noThink.add(model);
+                        mi--;
+                        continue;
+                    }
+                    if (useSchema && res.status === 400 && /schema|response_?mime/i.test(errMsg)) {   // model không hỗ trợ schema -> bỏ, vẫn yêu cầu JSON bằng prompt
+                        useSchema = false;
+                        mi--;
+                        continue;
+                    }
+                    if (useTools && res.status === 400 && /tool|search|ground/i.test(errMsg)) {      // không nhận công cụ tra cứu -> thử lại cùng model, không kèm tools/thinking
+                        useTools = false;
+                        groundingFailed = true;
+                        thinkOff = true;
                         mi--;
                         continue;
                     }
@@ -129,8 +199,19 @@ const GeminiManager = {
 
                 console.log(`[Gemini] Thành công với model: ${model}`);
                 gw.markGood(model);
-                const parts = (data.candidates[0].content?.parts || []).filter((p) => !p.thought && typeof p.text === 'string');
-                return (parts.length ? parts : data.candidates[0].content.parts).map((p) => p.text || '').join('');
+                const cand = data.candidates[0];
+                const g = window.ecoTrust.parseGrounding(cand);
+                let text = g.plain;
+                if (!text) text = (cand.content?.parts || []).map((p) => p.text || '').join('');   // phòng khi model chỉ trả phần "thought"
+                return {
+                    text,
+                    cited: g.plain ? g.text : text,
+                    grounded: g.grounded,
+                    sources: g.sources,
+                    queries: g.queries,
+                    searchHtml: g.searchHtml,
+                    groundingFailed: groundingFailed || (!!opts.grounding && !useTools)
+                };
 
             } catch (err) {
                 if (err.name === 'AbortError') {
@@ -143,6 +224,14 @@ const GeminiManager = {
             } finally {
                 clearTimeout(timer);
             }
+        }
+
+        // Tra cứu thất bại hẳn (chậm/lỗi): vẫn trả lời được bằng kiến thức của AI, đánh dấu để giao diện báo "chưa tra cứu được".
+        if (opts.grounding && !opts._noGround) {
+            console.warn('[Gemini] Tra cứu không thành công, trả lời không tra cứu:', lastError);
+            const r = await this.callGeminiFull(systemInstruction, contents, temperature, { ...opts, grounding: false, _noGround: true });
+            r.groundingFailed = true;
+            return r;
         }
 
         throw new Error(`Hệ thống AI đang bảo trì do quá tải. Xin vui lòng thử lại sau vài giây. Lỗi: ${lastError?.message || 'Unknown'}`);
@@ -167,7 +256,7 @@ const GeminiManager = {
         return '#27C860';
     },
 
-    _normalizeItem(it) {
+    _normalizeItem(it, detections) {
         if (!it || typeof it !== 'object') return null;
         const r = { ...it };
         r.name = String(r.name || '').trim();
@@ -190,23 +279,91 @@ const GeminiManager = {
         }
         r.boundingBox = box;
 
+        this._normalizeTrustFields(r);
+        this._attachTrust(r, this._matchDetection(box, detections));
+
         this._applyTagColors(r);
         r._multi = true;
         return r;
     },
 
+    // ---- Độ chắc chắn: chuẩn hoá trường AI trả về + gắn tín hiệu từ YOLO ----
+    _normalizeTrustFields(r) {
+        const mat = String(r.material || '').toLowerCase().trim();
+        r.material = MATERIALS.includes(mat) ? mat : undefined;
+        r.certainty = ['cao', 'trung_binh', 'thap'].includes(r.certainty) ? r.certainty : 'trung_binh';
+        const seen = new Set([String(r.name || '').toLowerCase()]);
+        r.confusable_with = (Array.isArray(r.confusable_with) ? r.confusable_with : [])
+            .map((x) => String(x || '').trim())
+            .filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()))
+            .slice(0, 2);
+        r.visual_cues = String(r.visual_cues || '').trim().slice(0, 240);
+        r.retake_hint = String(r.retake_hint || '').trim().slice(0, 200);
+    },
+
+    // det: phát hiện YOLO tương ứng (có thể null). Tính trust = mức 1..4 từ nhiều tín hiệu.
+    _attachTrust(r, det) {
+        if (det) {
+            r.yoloClass = det.class;
+            r.yoloClassVi = det.classVi;
+            r.yoloConfidence = det.confidence;
+            r.yoloMargin = det.margin;
+            r.yoloAlt = det.alt || null;
+        }
+        r.trust = window.ecoTrust.assess({
+            certainty: r.certainty, tag: r.tag, material: r.material, confusableWith: r.confusable_with,
+            yoloClass: r.yoloClass, yoloConf: r.yoloConfidence, yoloMargin: r.yoloMargin
+        });
+    },
+
+    _boxIou(a, b) {
+        const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+        const x2 = Math.min(a.x + a.width, b.x + b.width), y2 = Math.min(a.y + a.height, b.y + b.height);
+        const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+        const union = a.width * a.height + b.width * b.height - inter;
+        return union > 0 ? inter / union : 0;
+    },
+
+    // Ghép vật của Gemini với phát hiện YOLO có khung trùng nhiều nhất (IoU >= 0.2).
+    _matchDetection(box, detections) {
+        if (!box || !detections || !detections.length) return null;
+        let best = null, bestIou = 0.2;
+        detections.forEach((d) => {
+            if (!d.bboxRel) return;
+            const v = this._boxIou(box, d.bboxRel);
+            if (v > bestIou) { bestIou = v; best = d; }
+        });
+        return best;
+    },
+
+    _posText(b) {
+        const cx = b.x + b.width / 2;
+        return cx < 0.33 ? 'bên trái' : cx > 0.66 ? 'bên phải' : 'ở giữa';
+    },
+
+    // Giả thuyết TRUNG LẬP gửi cho Gemini (thay cho câu khẳng định + % tin cậy trước đây).
+    _hypothesisText(dets) {
+        const what = window.yoloDetector && window.yoloDetector.profileId === 'waste' ? 'chất liệu' : 'loại vật';
+        const list = dets.slice(0, 8);
+        const lines = list.map((d, i) => {
+            let l = `- Vật ${i + 1}${list.length > 1 && d.bboxRel ? ` (${this._posText(d.bboxRel)})` : ''}: ${what} A "${d.classVi}"`;
+            if (d.alt) l += `; ${what} thay thế B "${d.alt.classVi}"`;
+            return l;
+        });
+        return 'Máy dò đưa ra giả thuyết (có thể SAI, hãy tự kiểm tra bằng ảnh, đừng mặc định đồng ý):\n' + lines.join('\n') +
+            '\nNếu ảnh ủng hộ giả thuyết khác, hãy chọn theo ảnh và ghi rõ trong visual_cues.';
+    },
+
     // Trả về true nếu đã hiển thị kết quả đa vật thể; false -> để luồng cũ (1 vật) xử lý.
     async _analyzeMulti(imageDataUrl, detections) {
         try {
+            this._srcImage = imageDataUrl;
             this._updateStepIndicator('gemini', 'Đang nhận diện các vật thể trong ảnh...');
             const [header, base64Data] = imageDataUrl.split(',');
             const mimeType = header.split(':')[1].split(';')[0];
 
             let hint = '';
-            if (detections && detections.length) {
-                hint = '\nGợi ý từ máy (có thể sai hoặc thiếu): ' +
-                    detections.slice(0, 12).map((d) => `${d.classVi} (${Math.round(d.confidence * 100)}%)`).join(', ') + '.';
-            }
+            if (detections && detections.length) hint = '\n' + this._hypothesisText(detections);   // giả thuyết trung lập, không gửi %
             const contents = [{
                 role: 'user',
                 parts: [
@@ -215,13 +372,13 @@ const GeminiManager = {
                 ]
             }];
 
-            const aiText = await this.callGeminiAPI(MULTI_SYSTEM_INSTRUCTION, contents, 0.4, { fast: true });
+            const aiText = await this.callGeminiAPI(MULTI_SYSTEM_INSTRUCTION, contents, 0.4, { fast: true, schema: MULTI_SCHEMA });
             const m = aiText.match(/\[[\s\S]*\]/);
             let parsed = this.parseJSONResponse(m ? m[0] : aiText);
             if (parsed && !Array.isArray(parsed)) parsed = parsed.items || parsed.objects || [parsed];
             if (!Array.isArray(parsed) || !parsed.length) return false;
 
-            const items = parsed.slice(0, 8).map((it) => this._normalizeItem(it)).filter(Boolean);
+            const items = parsed.slice(0, 8).map((it) => this._normalizeItem(it, detections)).filter(Boolean);
             if (!items.length) return false;
 
             await this._showMulti(imageDataUrl, items);
@@ -365,6 +522,7 @@ const GeminiManager = {
 
     async analyzeWithYolo(imageDataUrl) {
         try {
+            this._srcImage = imageDataUrl;
             this._updateStepIndicator('yolo', 'Đang quét hình ảnh...');
 
             const yoloResult = await window.yoloDetector.detect(imageDataUrl);
@@ -379,7 +537,7 @@ const GeminiManager = {
             }
 
             const best = yoloResult.bestDetection;
-            console.log(`[Pipeline] YOLO detected: ${best.class} (${(best.confidence * 100).toFixed(1)}%)`);
+            console.log(`[Pipeline] YOLO detected: ${best.class} (${(best.confidence * 100).toFixed(1)}%)`);   // chỉ để dev xem ở console
 
             this._updateStepIndicator('gemini', `Đang phân loại rác thải...`);
 
@@ -387,7 +545,7 @@ const GeminiManager = {
             const [header, base64Data] = croppedImage.split(',');
             const mimeType = header.split(':')[1].split(';')[0];
 
-            const contextMessage = `Hệ thống YOLO đã phát hiện vật thể "${best.class}" (${best.classVi}) với độ tin cậy ${(best.confidence * 100).toFixed(1)}%. Dựa trên ảnh cắt này, hãy phân loại rác chi tiết.`;
+            const contextMessage = this._hypothesisText([best]) + '\nDựa trên ảnh cắt này, hãy phân loại rác chi tiết.';
 
             const contents = [{
                 role: "user",
@@ -397,7 +555,7 @@ const GeminiManager = {
                 ]
             }];
 
-            const aiText = await this.callGeminiAPI(YOLO_ENHANCED_INSTRUCTION, contents, 0.4, { fast: true });
+            const aiText = await this.callGeminiAPI(YOLO_ENHANCED_INSTRUCTION, contents, 0.4, { fast: true, schema: ITEM_SCHEMA_NOBOX });
             const resultJson = this.parseJSONResponse(aiText);
 
             resultJson.tag = resultJson.tag || 'KHÔNG RÕ';
@@ -412,7 +570,10 @@ const GeminiManager = {
             resultJson.yoloClassVi = best.classVi;
             resultJson.yoloConfidence = best.confidence;
             resultJson.allDetections = yoloResult.detections;
+            resultJson._crop = croppedImage;
 
+            this._normalizeTrustFields(resultJson);
+            this._attachTrust(resultJson, best);
             this._applyTagColors(resultJson);
 
             this.currentContext = resultJson;
@@ -443,7 +604,7 @@ const GeminiManager = {
             return {
                 ...det,
                 wasteColor,
-                displayName: idx === 0 ? resultJson.name : `${det.classVi} ${Math.round(det.confidence * 100)}%`
+                displayName: idx === 0 ? resultJson.name : det.classVi
             };
         });
 
@@ -478,6 +639,7 @@ const GeminiManager = {
 
     async analyzeImage(imageDataUrl, skipMulti = false) {
         try {
+            this._srcImage = imageDataUrl;
             if (!skipMulti && await this._analyzeMulti(imageDataUrl, null)) return;
 
             const [header, base64Data] = imageDataUrl.split(',');
@@ -491,7 +653,7 @@ const GeminiManager = {
                 ]
             }];
 
-            const aiText = await this.callGeminiAPI(VISION_SYSTEM_INSTRUCTION, contents, 0.4, { fast: true });
+            const aiText = await this.callGeminiAPI(VISION_SYSTEM_INSTRUCTION, contents, 0.4, { fast: true, schema: ITEM_SCHEMA });
             const resultJson = this.parseJSONResponse(aiText);
 
             resultJson.tag = resultJson.tag || 'KHÔNG RÕ';
@@ -501,6 +663,8 @@ const GeminiManager = {
 
             resultJson.percentage = window.ecoScore.forTag(resultJson.tag);   // cố định theo nhóm rác
 
+            this._normalizeTrustFields(resultJson);
+            this._attachTrust(resultJson, null);
             this._applyTagColors(resultJson);
 
             this.currentContext = resultJson;
@@ -637,7 +801,9 @@ const GeminiManager = {
         if (itemTag) { itemTag.innerText = result.tag; itemTag.style.color = result.tagColor || 'var(--primary-dark)'; }
         if (itemName) itemName.innerText = result.name;
         if (safeDesc) safeDesc.innerText = result.description;
-        if (aiSug) aiSug.innerHTML = result.suggestion;
+        if (aiSug) aiSug.textContent = result.suggestion;   // nội dung AI: không chèn HTML
+        this._renderTrust(result);
+        this._resetLookup();
 
         const yoloBadge = document.getElementById('yolo-detection-info');
         if (yoloBadge) {
@@ -682,6 +848,216 @@ const GeminiManager = {
         if (diySkeleton) diySkeleton.classList.remove('hidden');
     },
 
+    // ================= ĐỘ CHẮC CHẮN, "CÓ THỂ LÀ", TRA CỨU =================
+    _altNames(r) {
+        const out = [];
+        const seen = new Set();
+        const push = (n) => {
+            const t = String(n || '').trim();
+            if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); }
+        };
+        push(r.name);
+        (r.confusable_with || []).forEach(push);
+        if (r.yoloAlt) push(r.yoloAlt.classVi);
+        return out.slice(0, 3);
+    },
+
+    _renderTrust(result) {
+        const box = document.getElementById('trust-box');
+        if (!box || !window.ecoTrust) return;
+        window.ecoTrust.renderBadge(box, result.trust, {
+            confusable: result.confusable_with,
+            alts: this._altNames(result),
+            retakeHint: result.retake_hint,
+            onPick: (name) => this.reclassify(name),
+            onRetake: () => { if (window.ecoCamera) window.ecoCamera.resetCamera(); },
+            onCompare: (a, b) => this.lookupCompare(a, b)
+        });
+    },
+
+    _trustNote(text, full) {
+        const box = document.getElementById('trust-box');
+        if (!box) return;
+        box.querySelector('.trust-note')?.remove();
+        const note = document.createElement('div');
+        note.className = 'trust-note';
+        const p = document.createElement('p');
+        window.ecoTrust.richText(p, text);
+        note.appendChild(p);
+        if (full && full.grounded) window.ecoTrust.renderSources(note, full);
+        box.appendChild(note);
+    },
+
+    _cropToDataUrl(dataUrl, box, pad = 0.08) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const x = Math.max(0, box.x - pad * box.width), y = Math.max(0, box.y - pad * box.height);
+                const w = Math.min(1 - x, box.width * (1 + 2 * pad)), h = Math.min(1 - y, box.height * (1 + 2 * pad));
+                const sw = Math.max(8, Math.round(w * img.width)), sh = Math.max(8, Math.round(h * img.height));
+                const k = Math.min(1, 768 / Math.max(sw, sh));
+                const c = document.createElement('canvas');
+                c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+                c.getContext('2d').drawImage(img, x * img.width, y * img.height, sw, sh, 0, 0, c.width, c.height);
+                resolve(c.toDataURL('image/jpeg', 0.85));
+            };
+            img.onerror = () => resolve(dataUrl);
+            img.src = dataUrl;
+        });
+    },
+
+    // Ảnh của vật đang xem: ảnh cắt của YOLO, hoặc cắt theo khung của Gemini, hoặc cả ảnh.
+    async _getItemImage(ctx) {
+        if (ctx._crop) return ctx._crop;
+        const src = (ctx._multi ? this.multiImage : null) || this._srcImage || this.multiImage;
+        if (!src) return null;
+        if (ctx.boundingBox) return this._cropToDataUrl(src, ctx.boundingBox);
+        return src;
+    },
+
+    // Hỏi Greeny kèm tra cứu; dùng chung cho nút "Tra cứu..." và "Kiểm chứng".
+    async _askGrounded(question, force) {
+        let sys = GREENY_SYSTEM + '\nTrả lời ngắn gọn (tối đa 6 câu), không dùng tiêu đề.';
+        const q = force ? `${question}\n\n(BẮT BUỘC tra cứu internet và dẫn nguồn trước khi trả lời.)` : question;
+        return this.callGeminiFull(sys, [{ role: 'user', parts: [{ text: q }] }], 0.4, { grounding: true, maxOutputTokens: 700 });
+    },
+
+    _resetLookup() {
+        const card = document.getElementById('lookup-result');
+        if (card) { card.textContent = ''; card.classList.add('hidden'); }
+        document.querySelectorAll('.lookup-btn').forEach((b) => { b.disabled = false; });
+    },
+
+    async _runLookup(title, question, force = false) {
+        const card = document.getElementById('lookup-result');
+        if (!card) return;
+        card.textContent = '';
+        card.classList.remove('hidden');
+        const h = document.createElement('h6');
+        h.textContent = title;
+        card.appendChild(h);
+        const body = document.createElement('div');
+        body.className = 'lookup-body';
+        const wait = document.createElement('p');
+        wait.className = 'lookup-wait';
+        wait.textContent = 'Đang tra cứu internet...';
+        body.appendChild(wait);
+        card.appendChild(body);
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        try {
+            const full = await this._askGrounded(question, force);
+            body.textContent = '';
+            const p = document.createElement('p');
+            window.ecoTrust.richText(p, full.cited);
+            body.appendChild(p);
+            const badge = document.createElement('div');
+            body.appendChild(badge);
+            window.ecoTrust.renderGroundBadge(badge, full, {
+                note: force && !full.grounded && !full.groundingFailed ? 'Mình chưa tìm thấy nguồn xác nhận cho nội dung này.' : '',
+                onVerify: () => this._runLookup(title, question, true)
+            });
+        } catch (err) {
+            console.error('Lookup error:', err);
+            body.textContent = '';
+            const p = document.createElement('p');
+            p.textContent = 'Hiện chưa tra cứu được. Bạn thử lại sau nhé.';
+            body.appendChild(p);
+        }
+    },
+
+    lookupRegulation() {
+        const c = this.currentContext;
+        if (!c || !c.name) return;
+        this._runLookup('Cách xử lý theo quy định', `Cách phân loại và xử lý ${c.name} (${c.tag}) ở Việt Nam theo quy định hiện hành?`);
+    },
+
+    lookupCompare(a, b) {
+        this._runLookup('Cách phân biệt', `Làm sao phân biệt ${a} và ${b} bằng mắt thường, và hai loại này xử lý khác nhau thế nào ở Việt Nam?`);
+    },
+
+    // Người dùng bấm chip "Có thể là: X": gửi lại ảnh + giả thuyết của người dùng để AI KIỂM TRA (không mặc định đồng ý).
+    async reclassify(userHint) {
+        const ctx = this.currentContext;
+        if (!ctx || !ctx.name || this._reclassBusy) return;
+        this._reclassBusy = true;
+        const box = document.getElementById('trust-box');
+        box?.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        this._trustNote('Đang kiểm tra lại bằng ảnh và internet...');
+        try {
+            const img = await this._getItemImage(ctx);
+            const parts = [];
+            if (img) {
+                const [header, data] = img.split(',');
+                parts.push({ inlineData: { mimeType: header.split(':')[1].split(';')[0], data } });
+            }
+            parts.push({ text: `Người dùng cho rằng đây là ${userHint}. Hãy kiểm tra bằng ảnh có hợp lý không; nếu không, nói rõ vì sao.\n` +
+                `Kết quả hiện tại của hệ thống: "${ctx.name}" (${ctx.tag}).\n` +
+                `Trả về JSON thuần (không markdown): {"agrees":true hoặc false,"name":"tên vật thể đúng nhất","tag":"RÁC TÁI CHẾ|RÁC HỮU CƠ|RÁC NGUY HIỂM|RÁC VÔ CƠ","material":"${MATERIALS.join('|')}","description":"1-2 câu tác động môi trường","suggestion":"1-2 câu cách phân loại/xử lý","reason":"1-2 câu giải thích dựa trên dấu hiệu nhìn thấy trong ảnh"}` });
+            const sys = 'Bạn là chuyên gia phân loại rác. Người dùng đề xuất một tên khác cho vật trong ảnh. KHÔNG mặc định đồng ý: chỉ đồng ý khi ảnh thật sự ủng hộ; nếu không, giữ kết luận theo ảnh và nói rõ vì sao. Tra cứu khi cần. Trả lời bằng tiếng Việt.';
+            const full = await this.callGeminiFull(sys, [{ role: 'user', parts }], 0.3, { grounding: true, maxOutputTokens: 700 });
+            const m = full.text.match(/\{[\s\S]*\}/);
+            let obj = null;
+            try { obj = this.parseJSONResponse(m ? m[0] : full.text); } catch (e) { obj = null; }
+
+            if (!obj) {
+                this._renderTrust(ctx);
+                this._trustNote(full.cited, full);
+                return;
+            }
+            const reason = String(obj.reason || '').trim();
+            if (obj.agrees === true || String(obj.agrees).toLowerCase() === 'true') {
+                if (obj.name) ctx.name = String(obj.name).trim();
+                if (['RÁC TÁI CHẾ', 'RÁC HỮU CƠ', 'RÁC NGUY HIỂM', 'RÁC VÔ CƠ'].includes(obj.tag)) ctx.tag = obj.tag;
+                const mat = String(obj.material || '').toLowerCase();
+                if (MATERIALS.includes(mat)) ctx.material = mat;
+                if (obj.description) ctx.description = String(obj.description);
+                if (obj.suggestion) ctx.suggestion = String(obj.suggestion);
+                ctx.certainty = 'cao';
+                ctx.confusable_with = [];
+                ctx.retake_hint = '';
+                this._attachTrust(ctx, null);          // vẫn tính lại với tín hiệu YOLO đã có
+                await this._refreshAfterEdit(ctx);
+                this._trustNote('Đã kiểm tra lại: ' + (reason || 'ảnh ủng hộ nhận định này.'), full);
+            } else {
+                this._renderTrust(ctx);
+                const other = obj.name && String(obj.name).trim().toLowerCase() !== String(ctx.name).toLowerCase() ? ` AI cho rằng đây vẫn là **${String(obj.name).trim()}**.` : '';
+                this._trustNote('Sau khi kiểm tra ảnh, AI chưa đồng ý với "' + userHint + '". ' + reason + other, full);
+            }
+        } catch (err) {
+            console.error('Reclassify error:', err);
+            this._renderTrust(ctx);
+            this._trustNote('Hiện chưa kiểm tra lại được. Bạn thử lại sau nhé.');
+        } finally {
+            this._reclassBusy = false;
+        }
+    },
+
+    // Cập nhật chữ + vòng tròn + danh sách vật sau khi sửa kết quả (không tính điểm lại, không đọc to lại).
+    async _refreshAfterEdit(ctx) {
+        ctx.percentage = window.ecoScore.forTag(ctx.tag);
+        this._applyTagColors(ctx);
+        const set = (id, v) => { const e = document.getElementById(id); if (e) e.innerText = v; };
+        const tagEl = document.getElementById('item-tag');
+        if (tagEl) { tagEl.innerText = ctx.tag; tagEl.style.color = ctx.tagColor || 'var(--primary-dark)'; }
+        set('item-name', ctx.name);
+        set('safety-description', ctx.description);
+        const sug = document.getElementById('ai-suggestion');
+        if (sug) sug.textContent = ctx.suggestion;
+        const circle = document.getElementById('safety-circle');
+        if (circle) { circle.style.stroke = ctx.strokeColor || 'var(--primary)'; circle.style.strokeDasharray = `${ctx.percentage}, 100`; }
+        set('safety-percentage-text', ctx.percentage);
+        window.currentMapReportDesc = ctx.name;
+        this.updateChatContextBadge(ctx);
+        this._renderTrust(ctx);
+        try {
+            let url = null;
+            if (ctx._multi && this.multiItems) { this.renderMultiList(); url = await this.createMultiAnnotatedImage(this.multiImage, this.multiItems, this.multiSelected); }
+            else if (this._srcImage) url = await this.createAnnotatedImage(this._srcImage, ctx);
+            const prev = document.getElementById('scanned-image-preview');
+            if (url && prev) { prev.src = url; window.currentMapReportImage = url; }
+        } catch (e) { /* ảnh chú thích không cập nhật được cũng không sao */ }
+    },
+
     showAnalysisError(err) {
         document.getElementById('analysis-skeleton')?.classList.add('hidden');
         const content = document.getElementById('analysis-content');
@@ -698,7 +1074,9 @@ const GeminiManager = {
         if (itemTag) { itemTag.innerText = 'LỖI HỆ THỐNG'; itemTag.style.color = 'var(--danger)'; }
         if (itemName) itemName.innerText = 'Không thể phân tích';
         if (safeDesc) safeDesc.innerText = 'Lỗi chi tiết: ' + errMsg;
-        if (aiSug) aiSug.innerHTML = 'Hệ thống AI từ chối phân tích bức ảnh này. Xin vui lòng thử một bức ảnh nhỏ hơn hoặc khác định dạng.';
+        if (aiSug) aiSug.textContent = 'Hệ thống AI từ chối phân tích bức ảnh này. Xin vui lòng thử một bức ảnh nhỏ hơn hoặc khác định dạng.';
+        document.getElementById('trust-box')?.classList.add('hidden');
+        this._resetLookup();
         if (circle) {
             circle.style.stroke = 'var(--danger)';
             circle.style.strokeDasharray = '0, 100';
@@ -764,13 +1142,13 @@ const GeminiManager = {
                     diyIdeas.innerHTML = ideas.map(idea => {
                         const diffClass = idea.difficulty === 'easy' ? 'easy' : idea.difficulty === 'hard' ? 'hard' : 'medium';
                         const diffLabel = idea.difficulty === 'easy' ? 'Dễ' : idea.difficulty === 'hard' ? 'Khó' : 'Trung bình';
-                        const stepsHtml = (idea.steps || []).map(s => `<li>${s}</li>`).join('');
+                        const stepsHtml = (idea.steps || []).map(st => `<li>${escapeHtml(st)}</li>`).join('');
 
                         return `
                             <div class="diy-idea-card">
                                 <div class="diy-idea-title">
-                                    <span class="diy-idea-emoji">${idea.emoji || '♻️'}</span>
-                                    <h5>${idea.title || 'Ý tưởng thú vị'}</h5>
+                                    <span class="diy-idea-emoji">${escapeHtml(idea.emoji || '♻️')}</span>
+                                    <h5>${escapeHtml(idea.title || 'Ý tưởng thú vị')}</h5>
                                 </div>
                                 <span class="diy-difficulty ${diffClass}">${diffLabel}</span>
                                 <ul class="diy-steps">${stepsHtml}</ul>
@@ -810,68 +1188,85 @@ const GeminiManager = {
 
             this.appendChatMessage(text, 'sent');
             if (input) input.value = '';
-
-            this.appendChatMessage('Greeny đang soạn...', 'received', true);
-
-            try {
-                let systemInstruction = "You are Greeny, a helpful AI assistant for the ViEcoLens app. You help users classify waste and learn about environmental protection. Answer in Vietnamese, keep it concise, polite, and engaging.";
-
-                if (this.currentContext && this.currentContext.name) {
-                    systemInstruction += `\nThe user recently scanned: "${this.currentContext.name}" (${this.currentContext.tag}).`;
-                    if (this.currentContext.yoloClass) {
-                        systemInstruction += ` YOLO detected: "${this.currentContext.yoloClass}" with ${(this.currentContext.yoloConfidence * 100).toFixed(0)}% confidence.`;
-                    }
-                    if (this.currentContext.otherItems && this.currentContext.otherItems.length) {
-                        systemInstruction += ` The same photo also contained: ${this.currentContext.otherItems.join(', ')}.`;
-                    }
-                    systemInstruction += ` When relevant, refer to this context to give them specific advice.`;
-                }
-
-                const contents = [{
-                    role: "user",
-                    parts: [{ text: text }]
-                }];
-
-                const replyText = await this.callGeminiAPI(systemInstruction, contents, 0.7, { fast: true, maxOutputTokens: 700 });
-
-                this.removeTypingIndicator();
-                this.appendChatMessage(replyText, 'received');
-                window.ecoVoice?.speakReply(replyText);
-
-            } catch (err) {
-                console.error('Chat error:', err);
-                this.removeTypingIndicator();
-                const errText = 'Xin lỗi, kết nối thất bại. Hãy kiểm tra API Key và thử lại sau nhé.';
-                this.appendChatMessage(errText, 'received');
-                window.ecoVoice?.speakReply(errText);
-            }
+            await this.greenyReply(text, false);
         };
 
         if (sendBtn) sendBtn.addEventListener('click', sendMessage);
         if (input) input.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
     },
 
+    // Greeny trả lời có tra cứu Google (Grounding). force=true: bắt buộc tra cứu + dẫn nguồn (nút "Kiểm chứng bằng internet").
+    async greenyReply(text, force) {
+        this.appendChatMessage('Greeny đang soạn...', 'received', true);
+
+        try {
+            let systemInstruction = GREENY_SYSTEM;
+
+            if (this.currentContext && this.currentContext.name) {
+                const c = this.currentContext;
+                systemInstruction += `\nNgười dùng vừa quét: "${c.name}" (${c.tag}).`;
+                if (c.yoloClass) systemInstruction += ` Máy dò gợi ý "${c.yoloClassVi || c.yoloClass}" nhưng có thể sai.`;
+                if (c.trust) systemInstruction += ` Mức chắc chắn của kết quả quét: ${c.trust.label}.` + (c.trust.level <= 2 ? ' Nếu liên quan, nói rõ "mình chưa chắc, có thể là ...".' : '');
+                if (c.otherItems && c.otherItems.length) {
+                    systemInstruction += ` Cùng bức ảnh còn có: ${c.otherItems.join(', ')}.`;
+                }
+                systemInstruction += ` Khi liên quan, hãy dựa vào ngữ cảnh này để tư vấn cụ thể.`;
+            }
+
+            const question = force ? `${text}\n\n(BẮT BUỘC tra cứu internet và dẫn nguồn trước khi trả lời.)` : text;
+            const contents = [{ role: 'user', parts: [{ text: question }] }];
+
+            const full = await this.callGeminiFull(systemInstruction, contents, 0.7, { grounding: true, maxOutputTokens: 700 });
+
+            this.removeTypingIndicator();
+            const wrapper = this.appendChatMessage(full.cited || full.text, 'received');
+            this._attachGroundBadge(wrapper, full, text, force);
+            window.ecoVoice?.speakReply(window.ecoTrust.speakable(full.text));   // không đọc [n], URL, số %
+
+        } catch (err) {
+            console.error('Chat error:', err);
+            this.removeTypingIndicator();
+            const errText = 'Xin lỗi, kết nối thất bại. Hãy kiểm tra API Key và thử lại sau nhé.';
+            this.appendChatMessage(errText, 'received');
+            window.ecoVoice?.speakReply(errText);
+        }
+    },
+
+    _attachGroundBadge(wrapper, full, question, force) {
+        const bubble = wrapper && wrapper.querySelector('.bubble');
+        if (!bubble) return;
+        const holder = document.createElement('div');
+        holder.className = 'chat-trust';
+        bubble.appendChild(holder);
+        window.ecoTrust.renderGroundBadge(holder, full, {
+            note: force && !full.grounded && !full.groundingFailed ? 'Mình chưa tìm thấy nguồn xác nhận cho nội dung này.' : '',
+            onVerify: (badge) => {
+                badge.querySelectorAll('button').forEach((b) => { if (b.classList.contains('trust-btn')) b.disabled = true; });
+                this.greenyReply(question, true);
+            }
+        });
+    },
+
+    // Dựng bằng DOM (textContent): nội dung AI/web không bao giờ được chèn thành HTML.
     appendChatMessage(text, cls, isTyping = false) {
         const container = document.getElementById('chat-container');
-        if (!container) return;
+        if (!container) return null;
 
         const wrapper = document.createElement('div');
         wrapper.className = `message ${cls}`;
 
-        let processed = text
-            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-            .replace(/\*(.*?)\*/g, '<em>$1</em>')
-            .replace(/\n/g, '<br>');
-
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
         if (isTyping) {
             wrapper.id = 'typing-indicator';
-            wrapper.innerHTML = `<div class="bubble" style="opacity:0.65;font-style:italic;">${processed}</div>`;
-        } else {
-            wrapper.innerHTML = `<div class="bubble">${processed}</div>`;
+            bubble.style.cssText = 'opacity:0.65;font-style:italic;';
         }
+        window.ecoTrust.richText(bubble, text);
+        wrapper.appendChild(bubble);
 
         container.appendChild(wrapper);
         container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        return wrapper;
     },
 
     removeTypingIndicator() {

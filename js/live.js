@@ -66,9 +66,29 @@
     // Mô hình rác chỉ biết CHẤT LIỆU và đoán chất liệu còn lẫn (kính <-> nhựa...): khi chưa đủ chắc chỉ nói tên nhóm thùng rác.
     const MATERIAL_NAME_MIN_CONF = 0.6;
     const isWasteModel = () => window.yoloDetector?.profileId === 'waste';
+    // Lớp nhì luôn xuất hiện và điểm bầu của 2 lớp sát nhau (hoặc độ chênh YOLO nhỏ) -> đang phân vân giữa 2 chất liệu.
+    function runnerUp(t) {
+        const ks = Object.keys(t.votes).sort((a, b) => t.votes[b].score - t.votes[a].score);
+        return ks.length > 1 ? t.votes[ks[1]] : null;
+    }
+    function isAmbiguous(t) {
+        if (!t.hits || (t.altHits || 0) < 0.6 * t.hits) return false;
+        const ru = runnerUp(t);
+        const lead = t.votes[t.class];
+        const close = !!(ru && lead && ru.score * TRACK.switchRatio > lead.score);
+        return close || (t.margin != null && t.margin < 0.12);
+    }
     function nameOf(t) {
-        if (isWasteModel() && t.conf < MATERIAL_NAME_MIN_CONF) return `Vật ${GROUPS[t.group].label}`;
+        if (isWasteModel() && (t.conf < MATERIAL_NAME_MIN_CONF || isAmbiguous(t))) return `Vật ${GROUPS[t.group].label}`;
         return t.classVi;
+    }
+    // Mức chữ thay cho số %: chắc chắn / tương đối / chưa chắc (tính từ độ tin cậy + độ chênh của YOLO).
+    function liveLevel(t) {
+        const T = window.ecoTrust;
+        if (!T) return { level: 2, word: 'tương đối' };
+        let level = T.assessLive(t).level;
+        if (isAmbiguous(t)) level = Math.min(level, 2);
+        return { level, word: T.LIVE_WORD[level] };
     }
 
     // Ngưỡng phụ thuộc mô hình: mô hình rác cho điểm tin cậy thấp hơn mô hình COCO.
@@ -141,6 +161,8 @@
                 };
                 best.hits++;
                 best.lastSeen = now;
+                best.margin = (best.margin ?? 1) * (1 - a) + (d.margin ?? 1) * a;       // độ chênh giữa lớp nhất và lớp nhì của YOLO
+                if (d.alt) best.altHits = (best.altHits || 0) + 1;                      // số khung có lớp nhì gần bằng lớp nhất
                 castVote(best, d, opts);
             } else {
                 tracks.push({
@@ -149,6 +171,8 @@
                     classVi: d.classVi || d.class,
                     box: { ...d.bboxRel },
                     conf: d.confidence,
+                    margin: d.margin ?? 1,
+                    altHits: d.alt ? 1 : 0,
                     votes: { [d.class]: { score: d.confidence, conf: d.confidence, classVi: d.classVi || d.class } },
                     hits: 1,
                     lastSeen: now,
@@ -172,9 +196,10 @@
     function summarize(tracks) {
         const list = visibleTracks(tracks);
         if (!list.length) return 'Máy chưa phát hiện được vật thể nào (hãy dựa vào ảnh nếu có).';
-        return list.map((t) =>
-            `- ${t.classVi} (${positionOf(t.box)}, máy chắc chắn ${Math.round(t.conf * 100)}%) → gợi ý nhóm: rác ${GROUPS[t.group].label}`
-        ).join('\n');
+        return list.map((t) => {
+            const ru = isAmbiguous(t) ? runnerUp(t) : null;
+            return `- ${t.classVi} (${positionOf(t.box)}, mức chắc chắn của máy: ${liveLevel(t).word}${ru ? `, dễ nhầm với ${ru.classVi}` : ''}) → gợi ý nhóm: rác ${GROUPS[t.group].label}`;
+        }).join('\n');
     }
 
     // Đổi khung tương đối (0..1 trên khung hình video) sang tọa độ hiển thị với object-fit: cover.
@@ -264,11 +289,10 @@
             return;
         }
         const t = list[0];
-        const conf = scoreOf(t.group);
         const g = GROUPS[t.group];
         $('live-detail-name').textContent = list.length > 1 ? `${nameOf(t)} ×${list.length}` : nameOf(t);
         const gl = $('live-detail-group');
-        gl.textContent = `rác ${g.label} · ${conf}%`;
+        gl.textContent = `rác ${g.label} · ${liveLevel(t).word}`;
         gl.style.setProperty('--c', g.color);
         $('live-detail-tip').textContent = GROUP_TIP[t.group];
         box.classList.remove('hidden');
@@ -353,7 +377,7 @@
             ctx.fill();
             ctx.stroke();
 
-            const label = `${nameOf(t)} ${scoreOf(t.group)}%`;
+            const label = `${nameOf(t)} · ${liveLevel(t).word}`;
             ctx.font = '700 13px Inter, sans-serif';
             const tw = ctx.measureText(label).width;
             const ly = Math.max(0, b.y - 24);
@@ -514,12 +538,50 @@
         await openCamera();
     }
 
+    // ---------- Chip "Kiểm chứng": chạy câu hỏi gần nhất qua Gemini có tra cứu Google và hiện nguồn ----------
+    function showVerify(on) {
+        $('live-verify-btn')?.classList.toggle('hidden', !on);
+        if (!on) $('live-verify-box')?.classList.add('hidden');
+    }
+
+    async function verifyLast() {
+        const gem = window.ecoGemini;
+        const T = window.ecoTrust;
+        const box = $('live-verify-box');
+        const out = $('live-verify-out');
+        if (!S.lastQ || !gem || !T || !box || !out) return;
+        box.classList.remove('hidden');
+        out.textContent = '';
+        const wait = document.createElement('p');
+        wait.textContent = 'Đang tra cứu internet...';
+        out.appendChild(wait);
+        try {
+            const q = `${S.lastQ}\nBối cảnh: người dùng đang chỉ camera vào các vật sau (máy nhận diện có thể sai):\n${summarize(S.tracks)}`;
+            const full = await gem._askGrounded(q, true);
+            out.textContent = '';
+            const p = document.createElement('p');
+            T.richText(p, full.cited);
+            out.appendChild(p);
+            const badge = document.createElement('div');
+            out.appendChild(badge);
+            T.renderGroundBadge(badge, full, { note: !full.grounded && !full.groundingFailed ? 'Mình chưa tìm thấy nguồn xác nhận cho nội dung này.' : '' });
+        } catch (e) {
+            console.warn('[Live] Kiểm chứng lỗi:', e);
+            out.textContent = '';
+            const p = document.createElement('p');
+            p.textContent = 'Hiện chưa tra cứu được. Bạn thử lại sau nhé.';
+            out.appendChild(p);
+        }
+    }
+
     // ---------- Hội thoại với Greeny ----------
     function buildSystem() {
         return 'Bạn là Greeny — trợ lý môi trường của ứng dụng ViEcoLens — đang trò chuyện bằng GIỌNG NÓI với người dùng qua camera trực tiếp. ' +
             'Trả lời bằng tiếng Việt, tự nhiên như đang nói chuyện, tối đa 3 câu ngắn, KHÔNG dùng markdown, emoji hay gạch đầu dòng. ' +
             'Khi được hỏi về vật trong camera, dựa vào danh sách vật thể máy phát hiện bên dưới (có thể sai — hãy đối chiếu với ảnh nếu có) ' +
-            'và hướng dẫn cách phân loại / xử lý (rác tái chế, hữu cơ, nguy hại, vô cơ). Nếu câu hỏi không liên quan, trả lời ngắn rồi nhẹ nhàng gợi ý quay lại chủ đề môi trường.\n\n' +
+            'và hướng dẫn cách phân loại / xử lý (rác tái chế, hữu cơ, nguy hại, vô cơ). Nếu câu hỏi không liên quan, trả lời ngắn rồi nhẹ nhàng gợi ý quay lại chủ đề môi trường. ' +
+            'Không bao giờ đọc con số phần trăm. Nếu máy chưa chắc, nói rõ "mình chưa chắc, có thể là ...". ' +
+            'Nếu người dùng hỏi về số liệu hoặc quy định pháp lý, chỉ nêu "mình trả lời theo kiến thức chung, bạn bấm Kiểm chứng để xem nguồn", không bịa số liệu.\n\n' +
             'Vật thể đang thấy:\n' + summarize(S.tracks);
     }
 
@@ -569,6 +631,8 @@
 
         setUser(text);
         setState('thinking');
+        S.lastQ = text;
+        showVerify(false);
 
         if (!ai) { setBot('Chưa nạp được module AI.'); return afterReply(my, false); }
 
@@ -594,6 +658,7 @@
             if (my !== S.askId || !S.running) return;               // đã bị ngắt hoặc thoát màn hình
 
             S.fails = 0;
+            showVerify(true);
             S.history.push({ role: 'user', parts: [{ text }] }, { role: 'model', parts: [{ text: reply }] });
             S.history = S.history.slice(-12);
             deliver(my, reply, true);
@@ -765,6 +830,8 @@
         $('open-live-btn')?.addEventListener('click', () => window.navigateTo?.('live-screen'));
         $('close-live-btn')?.addEventListener('click', () => window.navigateTo?.('scan-screen'));
         $('live-flip-btn')?.addEventListener('click', flip);
+        $('live-verify-btn')?.addEventListener('click', verifyLast);
+        $('live-verify-close')?.addEventListener('click', () => $('live-verify-box')?.classList.add('hidden'));
         $('live-detail-close')?.addEventListener('click', () => { S.selectedClass = null; S.chipSig = ''; renderChips(); render(); });
         $('live-detail-ask')?.addEventListener('click', () => {
             const t = visibleTracks(S.tracks).find((x) => x.class === S.selectedClass);

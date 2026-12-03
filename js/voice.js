@@ -613,12 +613,15 @@
         const sug = info ? info.suggestion : ($('ai-suggestion')?.innerHTML || '');   // giữ HTML để cleanText ngắt ý
 
         const parts = [composeScan(name, tag, '')];
+        // Độ chắc chắn thấp (mức 1-2): nói rõ là chưa chắc, không đọc số.
+        const lvl = info && info.trust ? info.trust.level : Number($('trust-badge')?.dataset.level);
+        if (lvl && lvl <= 2) parts.push('Mình chưa chắc lắm, bạn kiểm tra lại giúp nhé.');
         if (!info) {
             const yolo = $('yolo-detection-info');
             if (isShown(yolo)) parts.push(asSentence(textOf(yolo).replace(/YOLO\s*:?/i, 'Máy nhận diện được:')));
         }
         if (pct != null || desc) {
-            parts.push('Độ an toàn môi trường' + (pct != null ? `: ${pct}%` : '') + '.');
+            parts.push('Mức thân thiện môi trường' + (pct != null ? `: ${pct}%` : '') + '.');
             if (desc) parts.push(asSentence(cleanText(desc)));
         }
         if (sug) parts.push('Giải pháp từ AI. ' + asSentence(cleanText(sug)));

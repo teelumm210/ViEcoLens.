@@ -251,11 +251,12 @@
                             <div>
                                 <h4 class="tag-title" id="item-tag">RÁC TÁI CHẾ</h4>
                                 <h2 class="main-title" id="item-name">Chai nhựa</h2>
+                                <div id="trust-box" class="trust-box hidden"></div>
                                 <div id="yolo-detection-info" class="hidden" style="display:inline-flex; align-items:center; gap:6px; background:rgba(59,130,246,0.1); color:#3B82F6; padding:4px 10px; border-radius:8px; font-size:11px; font-weight:700; margin-top:6px;">
                                     <i class="fa-solid fa-crosshairs"></i> YOLO: —
                                 </div>
                             </div>
-                            <div class="safety-circle-wrapper">
+                            <div class="safety-circle-wrapper" title="Mức thân thiện môi trường của nhóm rác này (không phải độ chắc chắn của AI)" aria-label="Mức thân thiện môi trường">
                                 <svg viewBox="0 0 36 36" class="circular-chart">
                                     <path class="circle-bg"
                                         d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" />
@@ -273,12 +274,14 @@
                             </div>
 
                             <div class="info-card grey-card">
-                                <h5>ĐỘ AN TOÀN MÔI TRƯỜNG</h5>
+                                <h5>MỨC THÂN THIỆN MÔI TRƯỜNG</h5>
                                 <p id="safety-description">Phân hủy siêu chậm. Tạo vi nhựa gây hại cho đất.</p>
                             </div>
                             <div class="info-card blue-card">
                                 <h5 class="text-blue">GIẢI PHÁP TỪ AI</h5>
                                 <p id="ai-suggestion">Nhựa tái chế được. Hãy làm sạch, tháo nhãn, đè bẹp.</p>
+                                <button type="button" class="lookup-btn" id="lookup-reg-btn"><i class="fa-solid fa-magnifying-glass"></i> Tra cứu cách xử lý theo quy định</button>
+                                <div class="lookup-result hidden" id="lookup-result"></div>
                             </div>
 
                             <div class="scanned-image-card hidden" id="scanned-image-card">
@@ -488,6 +491,13 @@
                     </div>
 
                     <div class="live-bottom">
+                        <div class="live-detail hidden" id="live-verify-box">
+                            <div class="live-detail-head">
+                                <strong>Kiểm chứng bằng internet</strong>
+                                <button type="button" id="live-verify-close" aria-label="Đóng"><i class="fa-solid fa-xmark"></i></button>
+                            </div>
+                            <div id="live-verify-out"></div>
+                        </div>
                         <div class="live-detail hidden" id="live-detail">
                             <div class="live-detail-head">
                                 <strong id="live-detail-name"></strong>
@@ -501,6 +511,7 @@
                         <div class="live-talk">
                             <p class="live-user" id="live-user"></p>
                             <p class="live-bot" id="live-bot">Chạm micro để trò chuyện rảnh tay với Greeny về những vật camera đang thấy.</p>
+                            <button type="button" class="live-verify hidden" id="live-verify-btn"><i class="fa-solid fa-circle-check"></i> Kiểm chứng</button>
                         </div>
                         <div class="live-controls">
                             <button type="button" class="live-ctl" id="live-frame-toggle" title="Greeny đang xem khung hình khi bạn hỏi (chạm để tắt)">
@@ -792,6 +803,7 @@
     
     <script src="js/state.js"></script>
     <script src="js/gemini-gateway.js"></script>
+    <script src="js/trust.js"></script>
     <script src="js/auth.js"></script>
     <script src="js/map.js"></script>
     <script src="js/yolo_detector.js"></script>

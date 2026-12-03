@@ -7,7 +7,8 @@
 // Hạn chế lạm dụng (không thể chặn tuyệt đối với endpoint công khai):
 //   - chỉ nhận yêu cầu từ chính trang web này (kiểm tra Origin cùng host)
 //   - chỉ cho phép model gemini-*, chỉ hành động generateContent
-//   - chỉ chuyển tiếp các trường contents / systemInstruction / generationConfig (không có tools)
+//   - chỉ chuyển tiếp các trường contents / systemInstruction / generationConfig / tools
+//     (tools chỉ nhận ĐÚNG công cụ tra cứu Google: [{ google_search: {} }], không cho công cụ nào khác)
 //   - giới hạn kích thước yêu cầu và số token trả về
 
 const MAX_BODY_BYTES = 5.5 * 1024 * 1024;   // giới hạn payload của Netlify Functions là 6 MB
@@ -17,6 +18,14 @@ const MAX_OUTPUT_TOKENS = 4096;
 const UPSTREAM_TIMEOUT_MS = 25000;
 const MODEL_RE = /^gemini-[a-z0-9][a-z0-9.\-]{0,60}$/;
 const ALLOWED_FIELDS = ['contents', 'systemInstruction', 'generationConfig'];
+
+// Chỉ cho phép Grounding with Google Search; bất kỳ công cụ nào khác (code_execution, url_context, function...) bị bỏ.
+function safeTools(tools) {
+    if (!Array.isArray(tools)) return null;
+    const ok = tools.some((t) => t && typeof t === 'object' && !Array.isArray(t)
+        && Object.keys(t).length === 1 && t.google_search && typeof t.google_search === 'object');
+    return ok ? [{ google_search: {} }] : null;
+}
 
 const json = (status, obj) =>
     new Response(JSON.stringify(obj), {
@@ -62,6 +71,8 @@ export default async (req) => {
 
     const safeBody = {};
     for (const k of ALLOWED_FIELDS) if (body[k] !== undefined) safeBody[k] = body[k];
+    const tools = safeTools(body.tools);
+    if (tools) safeBody.tools = tools;
     if (safeBody.generationConfig && typeof safeBody.generationConfig === 'object') {
         const g = { ...safeBody.generationConfig };
         if (g.maxOutputTokens != null && g.maxOutputTokens > MAX_OUTPUT_TOKENS) g.maxOutputTokens = MAX_OUTPUT_TOKENS;

@@ -286,12 +286,19 @@ const YoloDetector = {
 
             let maxScore = 0;
             let maxClassIdx = 0;
+            let second = 0;          // điểm cao nhì: điểm YOLOv8 là sigmoid độc lập từng lớp, lớp nhì cao = dấu hiệu dễ nhầm
+            let secondIdx = -1;
 
             for (let c = 0; c < numClasses; c++) {
                 const score = data[(4 + c) * numDetections + i];
                 if (score > maxScore) {
+                    second = maxScore;
+                    secondIdx = maxClassIdx;
                     maxScore = score;
                     maxClassIdx = c;
+                } else if (score > second) {
+                    second = score;
+                    secondIdx = c;
                 }
             }
 
@@ -317,11 +324,17 @@ const YoloDetector = {
 
             if (bw <= 0 || bh <= 0) continue;
 
+            const altName = secondIdx >= 0 ? this.classNames[secondIdx] : null;
             candidates.push({
                 class: this.classNames[maxClassIdx],
                 classVi: this.classNameVi[this.classNames[maxClassIdx]] || this.classNames[maxClassIdx],
                 classIdx: maxClassIdx,
                 confidence: maxScore,
+                margin: maxScore - second,
+                // Lớp thay thế: chỉ giữ khi điểm lớp nhì đủ gần lớp nhất (>= 50%) và không nằm trong danh sách bỏ qua
+                alt: altName && second >= 0.5 * maxScore && !this.ignoredClasses.has(altName)
+                    ? { class: altName, classVi: this.classNameVi[altName] || altName, score: second }
+                    : null,
                 bbox: { x: bx, y: by, w: bw, h: bh },
                 bboxRel: {
                     x: bx / imgWidth,
@@ -450,7 +463,8 @@ const YoloDetector = {
                         ctx.stroke();
                     });
 
-                    const label = det.displayName || `${det.classVi} ${Math.round(det.confidence * 100)}%`;
+                    // Không hiển thị số %: điểm YOLO không phải xác suất đã hiệu chuẩn -> chỉ nêu mức chữ ngắn.
+                    const label = det.displayName || `${det.classVi} · ${det.confidence >= 0.6 && !(det.margin < 0.12) ? 'chắc' : 'kiểm tra'}`;
                     const fontSize = Math.max(14, img.width * 0.022);
                     ctx.font = `bold ${fontSize}px Inter, sans-serif`;
                     const tm = ctx.measureText(label);
