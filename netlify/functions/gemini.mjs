@@ -10,13 +10,23 @@
 //   - chỉ chuyển tiếp các trường contents / systemInstruction / generationConfig / tools
 //     (tools chỉ nhận ĐÚNG công cụ tra cứu Google: [{ google_search: {} }], không cho công cụ nào khác)
 //   - giới hạn kích thước yêu cầu và số token trả về
+//   - CHỈ cho phép đúng các model app đang dùng (danh sách trắng), không nhận model khác (đắt hơn)
+//   - giới hạn số lần gọi theo địa chỉ IP (mỗi phút / mỗi ngày), lưu bằng Netlify Blobs;
+//     nếu Blobs lỗi thì cho qua (không làm hỏng chatbot), vì Origin chỉ chặn được trình duyệt chứ không chặn được curl
 
 const MAX_BODY_BYTES = 5.5 * 1024 * 1024;   // giới hạn payload của Netlify Functions là 6 MB
 const MAX_OUTPUT_TOKENS = 4096;
 // Netlify cắt function ở ~30 giây và trả về trang lỗi dạng chữ (client không đọc được).
 // Tự ngắt sớm ở 25 giây để trả JSON rõ ràng, client sẽ chuyển sang model dự phòng.
 const UPSTREAM_TIMEOUT_MS = 25000;
-const MODEL_RE = /^gemini-[a-z0-9][a-z0-9.\-]{0,60}$/;
+// Danh sách trắng: đúng các model mà js/gemini.js và js/voice.js đang gọi. Thêm model mới trong app thì phải thêm vào đây.
+const ALLOWED_MODELS = new Set([
+    'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash',
+    'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'
+]);
+// Giới hạn theo IP (mức rộng tay để cả lớp học dùng chung một mạng vẫn dùng được)
+const LIMIT_PER_MIN = 60;
+const LIMIT_PER_DAY = 1500;
 const ALLOWED_FIELDS = ['contents', 'systemInstruction', 'generationConfig'];
 
 // Chỉ cho phép Grounding with Google Search; bất kỳ công cụ nào khác (code_execution, url_context, function...) bị bỏ.
@@ -45,9 +55,48 @@ function sameSite(req) {
     }
 }
 
-export default async (req) => {
+// Đếm số lần gọi theo IP trong một khoản "cửa sổ" phút và ngày. store: đối tượng có get(key,{type:'json'}) và setJSON(key,value).
+// Trả về { ok, retryAfter }. Mỗi IP chỉ một khóa (ghi đè), nên dữ liệu không phình ra theo thời gian.
+export async function checkRate(store, ip, now = Date.now()) {
+    const key = 'ip:' + String(ip).replace(/[^a-zA-Z0-9.:_-]/g, '_').slice(0, 80);
+    const minute = Math.floor(now / 60000);
+    const day = Math.floor(now / 86400000);
+    let r = null;
+    try { r = await store.get(key, { type: 'json' }); } catch (e) { r = null; }
+    if (!r || typeof r !== 'object') r = {};
+    if (r.m !== minute) { r.m = minute; r.mn = 0; }
+    if (r.d !== day) { r.d = day; r.dn = 0; }
+    r.mn = (Number(r.mn) || 0) + 1;
+    r.dn = (Number(r.dn) || 0) + 1;
+    await store.setJSON(key, r);
+    if (r.mn > LIMIT_PER_MIN) return { ok: false, retryAfter: 60 };
+    if (r.dn > LIMIT_PER_DAY) return { ok: false, retryAfter: 3600 };
+    return { ok: true };
+}
+
+function clientIp(req, context) {
+    return (context && context.ip) || req.headers.get('x-nf-client-connection-ip') || '';
+}
+
+export default async (req, context) => {
     if (req.method !== 'POST') return fail(405, 'Method not allowed');
     if (!sameSite(req)) return fail(403, 'Yêu cầu không hợp lệ.', 'FORBIDDEN');
+
+    // Giới hạn tần suất theo IP. Lỗi hạ tầng (Blobs) -> cho qua để chatbot vẫn chạy.
+    try {
+        const ip = clientIp(req, context);
+        if (ip) {
+            const { getStore } = await import('@netlify/blobs');
+            const rl = await checkRate(getStore({ name: 'ecolens-ratelimit', consistency: 'strong' }), ip);
+            if (!rl.ok) {
+                const res = fail(429, `Bạn gửi quá nhanh, hãy thử lại sau. (retry in ${rl.retryAfter}s)`, 'RATE_LIMITED');
+                res.headers.set('Retry-After', String(rl.retryAfter));
+                return res;
+            }
+        }
+    } catch (e) {
+        console.warn('[gemini] bỏ qua giới hạn tần suất:', e && e.message);
+    }
 
     const apiKey = Netlify.env.get('GEMINI_API_KEY');
     if (!apiKey) return fail(503, 'Máy chủ chưa cấu hình GEMINI_API_KEY.', 'NOKEY');
@@ -64,7 +113,7 @@ export default async (req) => {
 
     const model = payload && payload.model;
     const body = payload && payload.body;
-    if (typeof model !== 'string' || !MODEL_RE.test(model)) return fail(400, 'Model không được phép.', 'BAD_MODEL');
+    if (typeof model !== 'string' || !ALLOWED_MODELS.has(model)) return fail(400, 'Model không được phép.', 'BAD_MODEL');
     if (!body || typeof body !== 'object' || Array.isArray(body) || !Array.isArray(body.contents)) {
         return fail(400, 'Thiếu nội dung yêu cầu.', 'BAD_REQUEST');
     }
@@ -75,8 +124,11 @@ export default async (req) => {
     if (tools) safeBody.tools = tools;
     if (safeBody.generationConfig && typeof safeBody.generationConfig === 'object') {
         const g = { ...safeBody.generationConfig };
-        if (g.maxOutputTokens != null && g.maxOutputTokens > MAX_OUTPUT_TOKENS) g.maxOutputTokens = MAX_OUTPUT_TOKENS;
+        const want = Number(g.maxOutputTokens);
+        g.maxOutputTokens = Number.isFinite(want) && want > 0 ? Math.min(want, MAX_OUTPUT_TOKENS) : MAX_OUTPUT_TOKENS;
         safeBody.generationConfig = g;
+    } else if (!safeBody.generationConfig) {
+        safeBody.generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };     // không nêu giới hạn -> vẫn bị chặn trần
     }
 
     const ctrl = new AbortController();
