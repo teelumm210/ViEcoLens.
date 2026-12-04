@@ -6,13 +6,52 @@
 //   POST /api/auth/reset      { username, recoveryCode, newPassword }        -> 200 { profile, recoveryCode }
 //   POST /api/me/award        { amount, name, tag, icon }                    -> 200 { points, entry }
 //   GET  /api/leaderboard                                                    -> 200 { leaderboard, total, me? }
+//   GET  /api/eco                                                            -> 200 { state }        (Eco Streak: chuỗi, huy hiệu, cây, nhiệm vụ, cửa hàng)
+//   POST /api/eco/checkin | plant | water | harvest | mission | buy | equip   -> 200 { state, ... }   (logic ở ./eco.mjs)
+//   GET  /api/social/feed | /api/social/mine                                 -> 200 { posts }        (Eco Social, logic ở ./social.mjs)
+//   POST /api/social/post { text } | /api/social/delete { id }               -> 200 { post, points } | { ok }
 // Phiên đăng nhập = cookie HttpOnly (JavaScript trên trang không đọc được token).
 import { getStore } from '@netlify/blobs';
 import * as core from './core.mjs';
+import * as eco from './eco.mjs';
+import * as social from './social.mjs';
 
 const MAX_BODY_BYTES = 64 * 1024;
 const COOKIE = 'eco_sid';
 const COOKIE_MAX_AGE = 30 * 24 * 3600;
+
+// Chấm bài Eco Social bằng Gemini (chạy ở máy chủ: người dùng không tự đặt được điểm). Lỗi -> ném ra, bài chưa được đăng.
+const REVIEW_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+async function geminiReview(text, gists) {
+    const apiKey = Netlify.env.get('GEMINI_API_KEY');
+    if (!apiKey) throw new Error('NOKEY');
+    let last = null;
+    for (const model of REVIEW_MODELS) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 9000);
+        try {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                body: JSON.stringify({
+                    systemInstruction: { parts: [{ text: social.REVIEW_SYSTEM }] },
+                    contents: [{ role: 'user', parts: [{ text: social.reviewPrompt(text, gists) }] }],
+                    generationConfig: { temperature: 0.2, maxOutputTokens: 600, responseMimeType: 'application/json', responseSchema: social.REVIEW_SCHEMA }
+                }),
+                signal: ctrl.signal
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data) { last = new Error('HTTP ' + res.status); continue; }
+            const t = (data.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+            return JSON.parse(t.replace(/```json|```/g, '').trim());
+        } catch (e) {
+            last = e;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    throw last || new Error('review failed');
+}
 
 const respond = (status, obj, extraHeaders = {}) => {
     const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -61,6 +100,20 @@ export default async (req) => {
                 const me = await core.resolveSession(store, readCookie(req, COOKIE));
                 return out(await core.getBoard(store, { meUsername: me?.username }));
             }
+            if (path === '/api/eco') {
+                const acc = await core.resolveSession(store, readCookie(req, COOKIE));
+                if (!acc) return err(401, 'NO_SESSION', 'Chưa đăng nhập.');
+                return out(await eco.getState(store, acc.username));
+            }
+            if (path === '/api/social/feed') {
+                const me = await core.resolveSession(store, readCookie(req, COOKIE));
+                return out(await social.getFeed(store, me?.username));
+            }
+            if (path === '/api/social/mine') {
+                const acc = await core.resolveSession(store, readCookie(req, COOKIE));
+                if (!acc) return err(401, 'NO_SESSION', 'Chưa đăng nhập.');
+                return out(await social.getMine(store, acc.username));
+            }
             if (path === '/api/auth/me') {
                 const acc = await core.resolveSession(store, readCookie(req, COOKIE));
                 if (!acc) return err(401, 'NO_SESSION', 'Chưa đăng nhập.');
@@ -89,8 +142,28 @@ export default async (req) => {
                 if (!acc) return err(401, 'NO_SESSION', 'Phiên đăng nhập đã hết hạn.');
                 return out(await core.award(store, acc.username, body));
             }
-            default: return err(404, 'NOT_FOUND', 'Không tìm thấy.');
+            default: break;
         }
+
+        // Eco Streak + Eco Social: cần đăng nhập, máy chủ quyết định mọi thứ
+        if (path.startsWith('/api/eco/') || path.startsWith('/api/social/')) {
+            const acc = await core.resolveSession(store, readCookie(req, COOKIE));
+            if (!acc) return err(401, 'NO_SESSION', 'Phiên đăng nhập đã hết hạn.');
+            const u = acc.username;
+            switch (path) {
+                case '/api/eco/checkin': return out(await eco.checkin(store, u));
+                case '/api/eco/plant': return out(await eco.plant(store, u));
+                case '/api/eco/water': return out(await eco.water(store, u));
+                case '/api/eco/harvest': return out(await eco.harvest(store, u));
+                case '/api/eco/mission': return out(await eco.completeMission(store, u));
+                case '/api/eco/buy': return out(await eco.buy(store, u, body));
+                case '/api/eco/equip': return out(await eco.equip(store, u, body));
+                case '/api/social/post': return out(await social.submitPost(store, u, body, geminiReview));
+                case '/api/social/delete': return out(await social.deletePost(store, u, body));
+                default: break;
+            }
+        }
+        return err(404, 'NOT_FOUND', 'Không tìm thấy.');
     } catch (e) {
         console.error('[api]', path, e);
         return err(500, 'SERVER', 'Máy chủ gặp lỗi, hãy thử lại sau.');
@@ -98,6 +171,6 @@ export default async (req) => {
 };
 
 export const config = {
-    path: ['/api/auth/*', '/api/me/*', '/api/leaderboard'],
+    path: ['/api/auth/*', '/api/me/*', '/api/leaderboard', '/api/eco', '/api/eco/*', '/api/social/*'],
     method: ['GET', 'POST']
 };

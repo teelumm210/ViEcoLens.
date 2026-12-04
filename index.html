@@ -134,6 +134,14 @@
                     <div class="nav-icon"><i class="fa-solid fa-graduation-cap"></i></div>
                     <span>Học &amp; Chơi</span>
                 </a>
+                <a href="#" class="nav-item" data-target="eco-screen" id="nav-eco">
+                    <div class="nav-icon"><i class="fa-solid fa-fire"></i></div>
+                    <span>Eco Streak</span>
+                </a>
+                <a href="#" class="nav-item" data-target="edu-screen" id="nav-edu">
+                    <div class="nav-icon"><i class="fa-solid fa-book-open-reader"></i></div>
+                    <span>Eco Education</span>
+                </a>
                 <a href="#" class="nav-item" data-target="profile-screen" id="nav-profile">
                     <div class="nav-icon"><i class="fa-regular fa-user"></i></div>
                     <span>Trang cá nhân</span>
@@ -377,6 +385,16 @@
                 <div class="content-wrapper max-w-md">
                     <h2 class="page-title">Hồ sơ</h2>
 
+                    <button type="button" class="eco-entry" id="eco-open-btn">
+                        <span class="eco-entry-icon"><i class="fa-solid fa-fire"></i></span>
+                        <span class="eco-entry-main">
+                            <strong>Eco Streak</strong>
+                            <small id="eco-entry-text">Điểm danh mỗi ngày để nhận Eco Points</small>
+                        </span>
+                        <span class="eco-entry-dot hidden" id="eco-entry-dot" aria-label="Chưa điểm danh hôm nay"></span>
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+
                     <div class="profile-stat-card bg-gradient-green elevated-strong">
                         <div class="rank-name">Hạng</div>
                         <h1 class="user-title" id="user-rank-title">Chiến Thần Xanh</h1>
@@ -464,7 +482,35 @@
             <div id="learn-screen" class="screen view-hidden">
                 <div class="content-wrapper max-w-md">
                     <h2 class="page-title">Học &amp; Chơi</h2>
+                    <button type="button" class="eco-entry" id="edu-open-btn">
+                        <span class="eco-entry-icon edu"><i class="fa-solid fa-book-open-reader"></i></span>
+                        <span class="eco-entry-main">
+                            <strong>Eco Education</strong>
+                            <small>Kiến thức xu hướng và Eco Social (thử nghiệm)</small>
+                        </span>
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
                     <div id="learn-root"></div>
+                </div>
+            </div>
+
+            <!-- ============================
+                 Eco Streak: điểm danh, chuỗi ngày, Eco Plant, nhiệm vụ, Eco Rewards
+                 ============================ -->
+            <div id="eco-screen" class="screen view-hidden">
+                <div class="content-wrapper max-w-md">
+                    <h2 class="page-title">Eco Streak</h2>
+                    <div id="eco-root" class="eco-root"></div>
+                </div>
+            </div>
+
+            <!-- ============================
+                 Eco Education: kiến thức xu hướng + Eco Social (thử nghiệm)
+                 ============================ -->
+            <div id="edu-screen" class="screen view-hidden">
+                <div class="content-wrapper max-w-md">
+                    <h2 class="page-title">Eco Education</h2>
+                    <div id="edu-root" class="edu-root"></div>
                 </div>
             </div>
 
@@ -812,6 +858,8 @@
     <script src="js/stt.js"></script>
     <script src="js/ai.js"></script>
     <script src="js/learn.js"></script>
+    <script src="js/eco.js"></script>
+    <script src="js/edu.js"></script>
     <script src="js/live.js"></script>
     <script src="js/gemini.js"></script>
     <script src="js/camera.js"></script>

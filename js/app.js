@@ -70,6 +70,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // Học & Chơi: làm mới menu khi vào, dừng đồng hồ/trò chơi dở khi rời đi
         if (targetId === 'learn-screen') window.ecoLearn?.onEnter();
         else window.ecoLearn?.onLeave();
+
+        // Eco Streak / Eco Education: tải dữ liệu mới nhất từ máy chủ khi vào
+        if (targetId === 'eco-screen') window.ecoStreak?.onEnter();
+        if (targetId === 'edu-screen') window.ecoEdu?.onEnter();
     }
  
     window.navigateTo = navigateTo;

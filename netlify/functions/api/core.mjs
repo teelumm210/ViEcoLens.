@@ -27,15 +27,15 @@ export const MAX_AWARD = 100;              // tối đa mỗi lần quét/hoạt
 export const MIN_AWARD_GAP_MS = 2000;      // tối thiểu giữa hai lần cộng
 export const DAILY_CAP = 2000;            // tối đa mỗi ngày (giờ Việt Nam)
 export const MIGRATE_MAX_POINTS = 20000;   // điểm mang từ bản cũ (lưu trong trình duyệt) sang, tối đa
-const VN_OFFSET_MS = 7 * 3600 * 1000;
+export const VN_OFFSET_MS = 7 * 3600 * 1000;
 
 const sha256 = (s) => createHash('sha256').update(String(s)).digest('hex');
 export const idOf = (username) => sha256('user:' + username).slice(0, 16);
 
-const bad = (status, code, message, extra = {}) => ({ status, body: { error: { status: code, message }, ...extra } });
+export const bad = (status, code, message, extra = {}) => ({ status, body: { error: { status: code, message }, ...extra } });
 
 const cleanName = (n) => String(n ?? '').replace(/[\u0000-\u001f\u007f<>&"'`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
-const cleanText = (n, max) => String(n ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+export const cleanText = (n, max) => String(n ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // ---------- Mật khẩu / mã khôi phục ----------
 async function hashPassword(password, saltHex) {
@@ -81,11 +81,11 @@ export function publicProfile(acc) {
 const lbEntry = (acc) => ({ id: idOf(acc.username), name: acc.displayName, points: acc.points, createdAt: acc.createdAt });
 
 // ---------- Truy cập store ----------
-async function getAcct(store, username) {
+export async function getAcct(store, username) {
     return store.getWithMetadata('acct/' + username, { type: 'json' });   // { data, etag } | null
 }
 
-async function putLb(store, acc) {
+export async function putLb(store, acc) {
     await store.setJSON('lb/' + idOf(acc.username), lbEntry(acc));
 }
 

@@ -244,6 +244,7 @@
         clearSession();                       // bỏ phiên kiểu cũ trong trình duyệt
         window.ecoState?.loadAccount(profile);
         refreshAccountUI();
+        window.dispatchEvent(new CustomEvent('eco:session'));     // Eco Streak: nhắc điểm danh khi có phiên máy chủ
     }
 
     // Tài khoản cũ tạo trong trình duyệt (trước khi có máy chủ): kiểm tra mật khẩu cục bộ rồi chuyển lên máy chủ.
@@ -558,6 +559,9 @@
         localBoard,
         award,
         resetPassword,
+        api,                          // gọi /api/... (Eco Streak, Eco Social dùng chung)
+        toast,
+        refresh: refreshFromServer,   // lấy lại điểm + lịch sử từ máy chủ
         isServerMode: () => serverMode,
         ready,
         get currentUser() { return currentUsername; }
