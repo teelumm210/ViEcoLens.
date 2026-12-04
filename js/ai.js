@@ -1,5 +1,3 @@
-// ai.js — Lớp gọi Gemini dùng chung cho Quiz, Mini game và Live (window.ecoAI).
-//
 //  - generateJSON({ system, prompt, schema, temperature }) -> object  (ép Gemini trả JSON đúng cấu trúc)
 //  - chat({ system, contents, temperature })              -> string  (hội thoại, có thể kèm ảnh)
 //
