@@ -117,13 +117,16 @@ const GeminiManager = {
 
     // Lý do tra cứu thất bại, viết cho người dùng đọc (hiện dưới huy hiệu cảnh báo vàng).
     _groundReason(status, msg) {
+        // Kèm thông báo gốc (rút gọn) để biết nguyên nhân thật khi lỗi không thuộc nhóm quen thuộc.
+        const detail = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+        const tail = detail ? ` [${detail}]` : '';
         if (status === 429) return 'Google báo hết hạn mức tra cứu của khóa API (lỗi 429). Hãy thử lại sau ít phút.';
         if (status === 'TIMEOUT' || status === 504) return 'Máy chủ phản hồi quá lâu.';
-        if (status === 400) return 'Model hiện tại chưa hỗ trợ tra cứu.';
-        if (status === 401 || status === 403) return 'Khóa API chưa được phép dùng tính năng tra cứu.';
-        if (status === 404) return 'Model tra cứu không tồn tại.';
+        if (status === 400) return 'Model hiện tại chưa hỗ trợ tra cứu.' + tail;
+        if (status === 401 || status === 403) return 'Khóa API chưa được phép dùng tính năng tra cứu.' + tail;
+        if (status === 404) return 'Không tìm thấy model tra cứu hoặc hàm Gemini trên máy chủ.' + tail;
         if (status === 503 || status === 502) return 'Dịch vụ AI đang quá tải.';
-        return `Không rõ nguyên nhân${status ? ` (mã ${status})` : ''}.`;
+        return `Không rõ nguyên nhân${status ? ` (mã ${status})` : ''}.` + tail;
     },
 
     // Trả về { text, cited, grounded, sources:[{title,uri,official}], queries, searchHtml, groundingFailed, groundingReason }
@@ -257,7 +260,7 @@ const GeminiManager = {
             console.warn('[Gemini] Tra cứu không thành công, trả lời không tra cứu:', groundReason, lastError && lastError.message);
             const r = await this.callGeminiFull(systemInstruction, contents, temperature, { ...opts, grounding: false, _noGround: true });
             r.groundingFailed = true;
-            r.groundingReason = groundReason;
+            r.groundingReason = groundReason || 'Không rõ nguyên nhân.';
             return r;
         }
 

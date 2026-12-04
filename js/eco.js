@@ -334,8 +334,10 @@
         root.textContent = '';
         const a = auth();
         if (!a || !a.isServerMode || !a.isServerMode()) {
-            renderMessage(root, 'Eco Streak',
-                'Đăng nhập tài khoản để điểm danh mỗi ngày, giữ chuỗi, mở khóa huy hiệu và chăm cây Eco Plant. Dữ liệu được lưu trên máy chủ nên dùng được ở mọi thiết bị (cần có mạng).', true);
+            const local = a && a.isSignedIn && a.isSignedIn() && a.currentUser;
+            renderMessage(root, 'Eco Streak', local
+                ? 'Tài khoản của bạn đang lưu trên thiết bị này. Hãy đăng nhập lại (cùng tên đăng nhập và mật khẩu) để chuyển lên máy chủ, điểm hiện có sẽ được giữ nguyên. Cần có mạng.'
+                : 'Đăng nhập tài khoản để điểm danh mỗi ngày, giữ chuỗi, mở khóa huy hiệu và chăm cây Eco Plant. Dữ liệu được lưu trên máy chủ nên dùng được ở mọi thiết bị (cần có mạng).', true);
             return;
         }
         if (!S) { renderMessage(root, 'Eco Streak', 'Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.', false); return; }

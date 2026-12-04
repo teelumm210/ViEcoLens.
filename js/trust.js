@@ -326,7 +326,7 @@
         wrap.appendChild(head);
         wrap.appendChild(tip);
 
-        if (state === 'unavailable') wrap.appendChild(el('p', 'ground-note', 'Hiện chưa tra cứu được.' + (full && full.groundingReason ? ' ' + full.groundingReason : '')));
+        if (state === 'unavailable') wrap.appendChild(el('p', 'ground-note', 'Hiện chưa tra cứu được.' + (' ' + ((full && full.groundingReason) || 'Không rõ nguyên nhân. Hãy thử lại sau.'))));
         else if (o.note) wrap.appendChild(el('p', 'ground-note', o.note));
 
         if (state === 'grounded') renderSources(wrap, full);

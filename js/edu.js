@@ -190,7 +190,10 @@
     function renderSocial(root) {
         if (!isServer()) {
             const c = el('section', 'edu-card');
-            c.appendChild(el('p', '', 'Đăng nhập tài khoản để đăng bài lên Eco Social và nhận điểm (cần có mạng).'));
+            const local = auth() && auth().isSignedIn && auth().isSignedIn() && auth().currentUser;
+            c.appendChild(el('p', '', local
+                ? 'Tài khoản của bạn đang lưu trên thiết bị này. Hãy đăng nhập lại (cùng tên đăng nhập và mật khẩu) để chuyển lên máy chủ rồi đăng bài lên Eco Social (cần có mạng).'
+                : 'Đăng nhập tài khoản để đăng bài lên Eco Social và nhận điểm (cần có mạng).'));
             c.appendChild(button('edu-go', 'Đăng nhập / Đăng ký', () => auth() && auth().showPanel('login'), 'fa-solid fa-right-to-bracket'));
             root.appendChild(c);
             return;

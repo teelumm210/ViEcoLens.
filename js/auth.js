@@ -396,6 +396,12 @@
     }
 
     function showPanel(m = 'login') {
+        // Form đăng nhập nằm trong màn hình chào; vào app rồi thì màn hình đó đã bị gỡ khỏi trang -> tải lại để mở lại form.
+        if (!$('welcome-screen') || !$('auth-panel')) {
+            try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { /* bỏ qua */ }
+            location.reload();
+            return;
+        }
         $('welcome-screen')?.classList.add('auth-open');
         $('auth-panel')?.classList.remove('hidden');
         setMode(m);
@@ -532,7 +538,7 @@
             openAuth = sessionStorage.getItem(FLAG_OPEN_AUTH) === '1';
             sessionStorage.removeItem(FLAG_OPEN_AUTH);
         } catch (e) { /* bỏ qua */ }
-        if (openAuth && !currentUsername) showPanel('login');
+        if (openAuth && !serverMode) showPanel('login');   // kể cả khi đang có tài khoản lưu cục bộ (chế độ cũ): cho đăng nhập lại để chuyển lên máy chủ
 
         // Phiên đăng nhập trên máy chủ (cookie) -> lấy hồ sơ về; máy chủ không có/không gọi được thì giữ chế độ cũ
         api('GET', '/api/auth/me', undefined, 4000).then((r) => {
