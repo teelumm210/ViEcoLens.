@@ -990,7 +990,7 @@ const GeminiManager = {
             console.error('Lookup error:', err);
             body.textContent = '';
             const p = document.createElement('p');
-            p.textContent = 'Hiện chưa tra cứu được. Bạn thử lại sau nhé.';
+            p.textContent = 'Phiên bản hiện tại không hỗ trợ tra cứu.';
             body.appendChild(p);
         }
     },
@@ -1218,15 +1218,15 @@ const GeminiManager = {
 
             this.appendChatMessage(text, 'sent');
             if (input) input.value = '';
-            await this.greenyReply(text, false);
+            await this.greenyReply(text);
         };
 
         if (sendBtn) sendBtn.addEventListener('click', sendMessage);
         if (input) input.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
     },
 
-    // Greeny trả lời có tra cứu Google (Grounding). force=true: bắt buộc tra cứu + dẫn nguồn (nút "Kiểm chứng bằng internet").
-    async greenyReply(text, force) {
+    // Greeny trả lời bằng kiến thức của AI (chat không tra cứu internet, không có huy hiệu/nút "Kiểm chứng").
+    async greenyReply(text) {
         this.appendChatMessage('Greeny đang soạn...', 'received', true);
 
         try {
@@ -1242,15 +1242,15 @@ const GeminiManager = {
                 }
                 systemInstruction += ` Khi liên quan, hãy dựa vào ngữ cảnh này để tư vấn cụ thể.`;
             }
+            // Chat hiện không có công cụ tra cứu internet: không nói là đã tra cứu; số liệu/quy định không chắc thì nói rõ.
+            systemInstruction += `\nLưu ý: bạn không tra cứu được internet trong cuộc trò chuyện này. Trả lời bằng kiến thức của bạn, không nói rằng đã tra cứu hay dẫn nguồn. Nếu không chắc về số liệu hay quy định, hãy nói rõ là mình chưa chắc.`;
 
-            const question = force ? `${text}\n\n(BẮT BUỘC tra cứu internet và dẫn nguồn trước khi trả lời.)` : text;
-            const contents = [{ role: 'user', parts: [{ text: question }] }];
+            const contents = [{ role: 'user', parts: [{ text }] }];
 
-            const full = await this.callGeminiFull(systemInstruction, contents, 0.7, { grounding: true, maxOutputTokens: 700, ignoreBlocks: !!force });
+            const full = await this.callGeminiFull(systemInstruction, contents, 0.7, { maxOutputTokens: 700 });
 
             this.removeTypingIndicator();
-            const wrapper = this.appendChatMessage(full.cited || full.text, 'received');
-            this._attachGroundBadge(wrapper, full, text, force);
+            this.appendChatMessage(full.text, 'received');
             window.ecoVoice?.speakReply(window.ecoTrust.speakable(full.text));   // không đọc [n], URL, số %
 
         } catch (err) {
@@ -1260,21 +1260,6 @@ const GeminiManager = {
             this.appendChatMessage(errText, 'received');
             window.ecoVoice?.speakReply(errText);
         }
-    },
-
-    _attachGroundBadge(wrapper, full, question, force) {
-        const bubble = wrapper && wrapper.querySelector('.bubble');
-        if (!bubble) return;
-        const holder = document.createElement('div');
-        holder.className = 'chat-trust';
-        bubble.appendChild(holder);
-        window.ecoTrust.renderGroundBadge(holder, full, {
-            note: force && !full.grounded && !full.groundingFailed ? 'Mình chưa tìm thấy nguồn xác nhận cho nội dung này.' : '',
-            onVerify: (badge) => {
-                badge.querySelectorAll('button').forEach((b) => { if (b.classList.contains('trust-btn')) b.disabled = true; });
-                this.greenyReply(question, true);
-            }
-        });
     },
 
     // Dựng bằng DOM (textContent): nội dung AI/web không bao giờ được chèn thành HTML.

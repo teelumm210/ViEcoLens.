@@ -399,7 +399,8 @@
         // Form đăng nhập nằm trong màn hình chào; vào app rồi thì màn hình đó đã bị gỡ khỏi trang -> tải lại để mở lại form.
         if (!$('welcome-screen') || !$('auth-panel')) {
             try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { /* bỏ qua */ }
-            location.reload();
+            toast('Đang mở form đăng nhập...');
+            setTimeout(() => location.reload(), 350);      // chờ một nhịp để người dùng thấy thông báo
             return;
         }
         $('welcome-screen')?.classList.add('auth-open');
