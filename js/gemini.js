@@ -115,20 +115,34 @@ const GeminiManager = {
         return (await this.callGeminiFull(systemInstruction, contents, temperature, opts)).text;
     },
 
-    // Trả về { text, cited, grounded, sources:[{title,uri,official}], queries, searchHtml, groundingFailed }
+    // Lý do tra cứu thất bại, viết cho người dùng đọc (hiện dưới huy hiệu cảnh báo vàng).
+    _groundReason(status, msg) {
+        if (status === 429) return 'Google báo hết hạn mức tra cứu của khóa API (lỗi 429). Hãy thử lại sau ít phút.';
+        if (status === 'TIMEOUT' || status === 504) return 'Máy chủ phản hồi quá lâu.';
+        if (status === 400) return 'Model hiện tại chưa hỗ trợ tra cứu.';
+        if (status === 401 || status === 403) return 'Khóa API chưa được phép dùng tính năng tra cứu.';
+        if (status === 404) return 'Model tra cứu không tồn tại.';
+        if (status === 503 || status === 502) return 'Dịch vụ AI đang quá tải.';
+        return `Không rõ nguyên nhân${status ? ` (mã ${status})` : ''}.`;
+    },
+
+    // Trả về { text, cited, grounded, sources:[{title,uri,official}], queries, searchHtml, groundingFailed, groundingReason }
     //   text  : văn bản thuần;  cited: văn bản có nhãn trích dẫn [1][2]
     async callGeminiFull(systemInstruction, contents, temperature = 0.7, opts = {}) {
         // Thứ tự: model nhanh còn được cấp -> model mạnh hơn -> alias mới nhất -> model cũ.
         // (gemini-2.0-* đã ngừng; gemini-2.5-* chỉ còn với tài khoản đã dùng từ trước -> key mới có thể báo 404.)
         // Model chạy tốt lần trước được đưa lên đầu; model đã 404 được bỏ qua một thời gian -> không mất vòng mạng vô ích.
         const gw = window.ecoGeminiGateway;
-        let modelsToTry = gw.orderModels([
-            'gemini-3.5-flash-lite',
-            'gemini-3.8-flash',
-            'gemini-flash-latest',
-            'gemini-2.5-flash'
-        ]);
-        if (opts.grounding) modelsToTry = modelsToTry.slice(0, 2);   // tra cứu chậm hơn: thử tối đa 2 model rồi trả lời không tra cứu
+        const ALL_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
+        const forGround = !!opts.grounding && !opts._noGround;
+        // Tra cứu: bỏ các model vừa báo hết hạn mức tra cứu (429); người dùng bấm "Kiểm chứng" thì cứ thử lại (ignoreBlocks).
+        let modelsToTry = gw.orderModels(ALL_MODELS, forGround && !opts.ignoreBlocks);
+        if (forGround) modelsToTry = modelsToTry.slice(0, 3);       // tra cứu chậm hơn: tối đa 3 model rồi trả lời không tra cứu
+        let groundReason = '';
+        if (forGround && !modelsToTry.length) {
+            const wait = gw.groundWaitSec(ALL_MODELS);
+            groundReason = `Tra cứu đang tạm nghỉ do hết hạn mức, có thể thử lại sau khoảng ${wait || 60} giây.`;
+        }
 
         const generationConfig = { temperature: temperature };
         if (opts.maxOutputTokens) generationConfig.maxOutputTokens = opts.maxOutputTokens;
@@ -177,19 +191,28 @@ const GeminiManager = {
                     if (useTools && res.status === 400 && /tool|search|ground/i.test(errMsg)) {      // không nhận công cụ tra cứu -> thử lại cùng model, không kèm tools/thinking
                         useTools = false;
                         groundingFailed = true;
+                        groundReason = this._groundReason(400, errMsg);
                         thinkOff = true;
                         mi--;
                         continue;
                     }
                     if (res.status === 404) gw.markDead(model);
+                    if (res.status === 429) {
+                        // Hết hạn mức: cho model nghỉ đúng thời gian Google yêu cầu (riêng cho tra cứu / gọi thường)
+                        gw.markLimited(model, gw.retryDelayMs(errMsg), useTools);
+                        console.warn(`[Gemini] ${model} báo hết hạn mức (429)${useTools ? ' khi tra cứu' : ''}:`, errMsg.slice(0, 200));
+                    }
 
                     if (res.status === 503 || errMsg.toLowerCase().includes('high demand') || errMsg.toLowerCase().includes('overloaded')) {
                         console.warn(`[Gemini] Model ${model} đang quá tải, chuyển sang model dự phòng...`);
                         lastError = new Error(errMsg);
+                        lastError.status = 503;
                         continue;
                     }
-                    
-                    throw new Error(errMsg);
+
+                    const httpErr = new Error(errMsg);
+                    httpErr.status = res.status;
+                    throw httpErr;
                 }
 
                 const data = await res.json();
@@ -210,12 +233,14 @@ const GeminiManager = {
                     sources: g.sources,
                     queries: g.queries,
                     searchHtml: g.searchHtml,
-                    groundingFailed: groundingFailed || (!!opts.grounding && !useTools)
+                    groundingFailed: groundingFailed || (!!opts.grounding && !useTools),
+                    groundingReason: groundingFailed ? groundReason : ''
                 };
 
             } catch (err) {
                 if (err.name === 'AbortError') {
                     lastError = new Error('Gemini phản hồi quá lâu.');
+                    lastError.status = 'TIMEOUT';
                 } else if (err.message !== 'Gemini không phản hồi dữ liệu hợp lệ' && !err.message.includes('API key')) {
                     lastError = err;
                 } else {
@@ -228,9 +253,11 @@ const GeminiManager = {
 
         // Tra cứu thất bại hẳn (chậm/lỗi): vẫn trả lời được bằng kiến thức của AI, đánh dấu để giao diện báo "chưa tra cứu được".
         if (opts.grounding && !opts._noGround) {
-            console.warn('[Gemini] Tra cứu không thành công, trả lời không tra cứu:', lastError);
+            if (!groundReason) groundReason = this._groundReason(lastError && lastError.status, lastError && lastError.message);
+            console.warn('[Gemini] Tra cứu không thành công, trả lời không tra cứu:', groundReason, lastError && lastError.message);
             const r = await this.callGeminiFull(systemInstruction, contents, temperature, { ...opts, grounding: false, _noGround: true });
             r.groundingFailed = true;
+            r.groundingReason = groundReason;
             return r;
         }
 
@@ -919,7 +946,7 @@ const GeminiManager = {
     async _askGrounded(question, force) {
         let sys = GREENY_SYSTEM + '\nTrả lời ngắn gọn (tối đa 6 câu), không dùng tiêu đề.';
         const q = force ? `${question}\n\n(BẮT BUỘC tra cứu internet và dẫn nguồn trước khi trả lời.)` : question;
-        return this.callGeminiFull(sys, [{ role: 'user', parts: [{ text: q }] }], 0.4, { grounding: true, maxOutputTokens: 700 });
+        return this.callGeminiFull(sys, [{ role: 'user', parts: [{ text: q }] }], 0.4, { grounding: true, maxOutputTokens: 700, ignoreBlocks: !!force });
     },
 
     _resetLookup() {
@@ -1216,7 +1243,7 @@ const GeminiManager = {
             const question = force ? `${text}\n\n(BẮT BUỘC tra cứu internet và dẫn nguồn trước khi trả lời.)` : text;
             const contents = [{ role: 'user', parts: [{ text: question }] }];
 
-            const full = await this.callGeminiFull(systemInstruction, contents, 0.7, { grounding: true, maxOutputTokens: 700 });
+            const full = await this.callGeminiFull(systemInstruction, contents, 0.7, { grounding: true, maxOutputTokens: 700, ignoreBlocks: !!force });
 
             this.removeTypingIndicator();
             const wrapper = this.appendChatMessage(full.cited || full.text, 'received');

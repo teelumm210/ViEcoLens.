@@ -44,10 +44,17 @@
     let good = '';
     try { good = sessionStorage.getItem(GOOD_KEY) || ''; } catch (e) { /* bỏ qua */ }
 
-    function orderModels(list) {
+    // forGrounding=true: bỏ các model đang nghỉ vì hết hạn mức tra cứu (có thể trả về mảng rỗng)
+    function orderModels(list, forGrounding) {
         const now = Date.now();
         const alive = list.filter((m) => !(dead.get(m) > now));
-        const base = alive.length ? alive : list;                 // tất cả đều "chết" thì vẫn thử lại hết
+        const base0 = alive.length ? alive : list;                // tất cả đều "chết" thì vẫn thử lại hết
+        if (forGrounding) {
+            const g = base0.filter((m) => !isLimited(m, true));
+            return good && g.includes(good) ? [good, ...g.filter((m) => m !== good)] : g;
+        }
+        const ok = base0.filter((m) => !isLimited(m, false));
+        const base = ok.length ? ok : base0;                      // tất cả đều đang nghỉ thì vẫn thử lại hết
         return good && base.includes(good) ? [good, ...base.filter((m) => m !== good)] : base;
     }
     function markGood(model) {
@@ -56,6 +63,30 @@
         try { sessionStorage.setItem(GOOD_KEY, model); } catch (e) { /* bỏ qua */ }
     }
     function markDead(model, ms = 600000) { dead.set(model, Date.now() + ms); if (good === model) good = ''; }
+
+    // ---- Hết hạn mức (429): hạn mức của Google tính RIÊNG theo model, và RIÊNG cho công cụ tra cứu Google Search ----
+    // Model vừa báo 429 được cho nghỉ đúng thời gian Google yêu cầu (mặc định 60 giây) để không phí 1-2 lượt gọi mỗi lần hỏi.
+    const limited = new Map();      // model -> thời điểm thử lại (gọi thường)
+    const groundLimited = new Map();// model -> thời điểm thử lại (riêng cho tra cứu)
+
+    // Đọc thời gian chờ Google yêu cầu: "Please retry in 27.6s" / retryDelay "27s". Hạn mức theo NGÀY thì nghỉ lâu hơn.
+    function retryDelayMs(message) {
+        const m = String(message || '');
+        const sec = /retry in ([\d.]+)\s*s/i.exec(m) || /retryDelay\W+(\d+(?:\.\d+)?)s/i.exec(m);
+        if (sec) return Math.min(30 * 60000, Math.max(5000, Math.ceil(parseFloat(sec[1]) * 1000) + 1000));
+        if (/per ?day|daily|RPD/i.test(m)) return 30 * 60000;
+        return 60000;
+    }
+    function markLimited(model, ms, forGrounding) {
+        (forGrounding ? groundLimited : limited).set(model, Date.now() + ms);
+    }
+    const isLimited = (model, forGrounding) => ((forGrounding ? groundLimited : limited).get(model) || 0) > Date.now();
+    // Giây còn phải chờ để có model tra cứu được trở lại (0 = có ngay)
+    function groundWaitSec(models) {
+        const now = Date.now();
+        const waits = models.map((m) => Math.max(0, (groundLimited.get(m) || 0) - now));
+        return waits.length && Math.min(...waits) > 0 ? Math.ceil(Math.min(...waits) / 1000) : 0;
+    }
 
     // Giảm bước "suy nghĩ" nội bộ để trả lời nhanh (model nào không hỗ trợ trả 400 -> nơi gọi thử lại không kèm nó).
     function thinkingFor(model) {
@@ -67,5 +98,5 @@
     // Máy chủ báo chưa cấu hình key hệ thống (status NOKEY).
     const isNoKeyError = (errBody) => !!errBody && !!errBody.error && errBody.error.status === 'NOKEY';
 
-    window.ecoGeminiGateway = { generateContent, hasOwnKey: () => !!ownKey(), isNoKeyError, orderModels, markGood, markDead, thinkingFor };
+    window.ecoGeminiGateway = { generateContent, hasOwnKey: () => !!ownKey(), isNoKeyError, orderModels, markGood, markDead, thinkingFor, retryDelayMs, markLimited, groundWaitSec };
 })();
