@@ -1184,7 +1184,7 @@
 
 .welcome-bg-shapes .leaf {
     position: absolute;
-    top: -8%;
+    top: -12%;
     left: var(--x);
     font-size: var(--s);
     line-height: 1;
@@ -1195,19 +1195,37 @@
     animation-delay: var(--delay);
 }
 
+.welcome-bg-shapes .leaf svg { display: block; }
+
 .welcome-bg-shapes .leaf:nth-child(3n + 2) { color: rgba(200, 255, 220, 0.6); }
 .welcome-bg-shapes .leaf:nth-child(3n) { color: rgba(74, 222, 128, 0.8); }
 
+/* Lá lớn (gần): mờ nhẹ, trong hơn; lá nhỏ (xa): rõ nét, nhạt hơn -> tạo chiều sâu */
+.welcome-bg-shapes .leaf-n { filter: blur(1.5px); --peak: 0.5; }
+.welcome-bg-shapes .leaf-m { --peak: 0.75; }
+.welcome-bg-shapes .leaf-f { --peak: 0.9; }
+
+/* Rơi chậm, đung đưa qua lại như gió nhẹ, chỉ nghiêng vài chục độ (không xoay vòng) */
 @keyframes leafFall {
-    0%   { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
-    10%  { opacity: 0.9; }
-    50%  { transform: translate3d(var(--sway), 50vh, 0) rotate(calc(var(--spin) * 0.5)); }
-    90%  { opacity: 0.8; }
-    100% { transform: translate3d(calc(var(--sway) * -0.6), 112vh, 0) rotate(var(--spin)); opacity: 0; }
+    0%   { transform: translate3d(0, -12vh, 0) rotate(calc(var(--tilt) * -1)); opacity: 0; }
+    8%   { opacity: var(--peak, 0.8); }
+    25%  { transform: translate3d(var(--sway), 22vh, 0) rotate(var(--tilt)); }
+    50%  { transform: translate3d(calc(var(--sway) * -0.7), 50vh, 0) rotate(calc(var(--tilt) * -1)); }
+    75%  { transform: translate3d(calc(var(--sway) * 0.8), 78vh, 0) rotate(var(--tilt)); }
+    92%  { opacity: var(--peak, 0.8); }
+    100% { transform: translate3d(0, 114vh, 0) rotate(calc(var(--tilt) * -1)); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .welcome-bg-shapes .leaf { animation: none; opacity: 0.35; top: calc(var(--x) * 0.9); }
+    .welcome-bg-shapes .leaf { animation: none; opacity: 0.3; top: 12%; }
+    .welcome-bg-shapes .leaf:nth-child(3n) { top: 42%; }
+    .welcome-bg-shapes .leaf:nth-child(3n + 2) { top: 72%; }
+}
+
+/* Điện thoại: bớt lá lớn để không che chữ, giữ nhẹ máy */
+@media (max-width: 600px) {
+    .welcome-bg-shapes .leaf { font-size: calc(var(--s) * 0.75); }
+    .welcome-bg-shapes .leaf:nth-child(n + 15) { display: none; }
 }
 
 /* Chọn ngôn ngữ */
