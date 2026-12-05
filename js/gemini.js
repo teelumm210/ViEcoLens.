@@ -157,7 +157,8 @@ const GeminiManager = {
         const buildBody = () => {
             const gc = { ...generationConfig };
             if (useSchema) { gc.responseMimeType = 'application/json'; gc.responseSchema = opts.schema; }
-            const b = { systemInstruction: { parts: [{ text: systemInstruction }] }, contents: contents, generationConfig: gc };
+            const langNote = window.ecoI18n ? window.ecoI18n.aiInstruction() : '';
+            const b = { systemInstruction: { parts: [{ text: (systemInstruction || '') + langNote }] }, contents: contents, generationConfig: gc };
             if (useTools) b.tools = [{ google_search: {} }];
             return b;
         };
@@ -385,11 +386,32 @@ const GeminiManager = {
     },
 
     // Trả về true nếu đã hiển thị kết quả đa vật thể; false -> để luồng cũ (1 vật) xử lý.
+    // Ảnh camera có thể tới 1920px (vài trăm KB): thu nhỏ bản gửi cho AI -> tải lên nhanh hơn, độ chính xác gần như không đổi.
+    // Chỉ đổi bản gửi đi; ảnh hiển thị và khung (tọa độ tương đối) giữ nguyên.
+    _shrinkForAI(dataUrl, maxSide = 1280) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+                if (k >= 1) return resolve(dataUrl);
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * k);
+                c.height = Math.round(img.height * k);
+                const ctx = c.getContext('2d');
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, 0, 0, c.width, c.height);
+                resolve(c.toDataURL('image/jpeg', 0.85));
+            };
+            img.onerror = () => resolve(dataUrl);
+            img.src = dataUrl;
+        });
+    },
+
     async _analyzeMulti(imageDataUrl, detections) {
         try {
             this._srcImage = imageDataUrl;
             this._updateStepIndicator('gemini', 'Đang nhận diện các vật thể trong ảnh...');
-            const [header, base64Data] = imageDataUrl.split(',');
+            const [header, base64Data] = (await this._shrinkForAI(imageDataUrl)).split(',');
             const mimeType = header.split(':')[1].split(';')[0];
 
             let hint = '';
@@ -672,7 +694,7 @@ const GeminiManager = {
             this._srcImage = imageDataUrl;
             if (!skipMulti && await this._analyzeMulti(imageDataUrl, null)) return;
 
-            const [header, base64Data] = imageDataUrl.split(',');
+            const [header, base64Data] = (await this._shrinkForAI(imageDataUrl)).split(',');
             const mimeType = header.split(':')[1].split(';')[0];
 
             const contents = [{

@@ -109,7 +109,7 @@
         const generationConfig = { temperature, responseMimeType: 'application/json' };
         if (schema) generationConfig.responseSchema = schema;
         const text = await request({
-            systemInstruction: { parts: [{ text: system || '' }] },
+            systemInstruction: { parts: [{ text: (system || '') + (window.ecoI18n ? window.ecoI18n.aiInstruction() : '') }] },
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig
         });
@@ -118,7 +118,7 @@
 
     async function chat({ system, contents, temperature = 0.7, maxOutputTokens = 2048, deadlineMs = 0, fast = false }) {
         return request({
-            systemInstruction: { parts: [{ text: system || '' }] },
+            systemInstruction: { parts: [{ text: (system || '') + (window.ecoI18n ? window.ecoI18n.aiInstruction() : '') }] },
             contents,
             generationConfig: { temperature, maxOutputTokens }
         }, { deadlineMs, fast });

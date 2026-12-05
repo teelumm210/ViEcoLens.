@@ -7,6 +7,8 @@
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>ViEcoLens - Trợ lý Môi trường AI</title>
     <meta name="description" content="ViEcoLens - Ứng dụng phân loại rác thông minh bằng AI giúp bảo vệ môi trường">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -18,11 +20,21 @@
 <body>
     <!-- ===== Welcome Screen ===== -->
     <div id="welcome-screen" class="welcome-screen">
-        <div class="welcome-bg-shapes">
-            <div class="welcome-shape shape-1"></div>
-            <div class="welcome-shape shape-2"></div>
-            <div class="welcome-shape shape-3"></div>
+        <div class="welcome-bg-shapes" aria-hidden="true">
+            <span class="leaf" style="--x:6%;--s:24px;--d:16s;--delay:-0s;--sway:18px;--spin:-200deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:14%;--s:20px;--d:20s;--delay:-2s;--sway:-21px;--spin:220deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:23%;--s:28px;--d:14s;--delay:-5s;--sway:24px;--spin:-240deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:31%;--s:22px;--d:18s;--delay:-1s;--sway:-27px;--spin:260deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:40%;--s:26px;--d:15s;--delay:-7s;--sway:30px;--spin:-280deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:48%;--s:18px;--d:22s;--delay:-3s;--sway:-33px;--spin:300deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:56%;--s:30px;--d:13s;--delay:-9s;--sway:36px;--spin:-320deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:64%;--s:22px;--d:19s;--delay:-4s;--sway:-39px;--spin:340deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:72%;--s:24px;--d:17s;--delay:-6s;--sway:42px;--spin:-360deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:80%;--s:20px;--d:21s;--delay:-0s;--sway:-45px;--spin:380deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:88%;--s:28px;--d:15s;--delay:-8s;--sway:48px;--spin:-400deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+            <span class="leaf" style="--x:95%;--s:22px;--d:18s;--delay:-3s;--sway:-51px;--spin:420deg"><svg viewBox="0 0 24 24" width="1em" height="1em" focusable="false"><path fill="currentColor" d="M20.5 3.5C11 3.2 4.5 8 4.5 15.2c0 1.6.4 3 1 4.1L3.3 21.4l1.3 1.2 2.3-2.2c1.1.6 2.4.9 3.8.9C17 21.3 21 13.5 20.5 3.5z"/><path d="M6.5 19c3-5 6.5-8.2 11-10.6" fill="none" stroke="rgba(11,61,30,.45)" stroke-width="1.1" stroke-linecap="round"/></svg></span>
         </div>
+        <div class="lang-switch lang-switch-welcome" data-lang-switch="compact" role="group" aria-label="Language"></div>
         <div class="welcome-content">
             <div class="welcome-logo-wrap">
                 <div class="welcome-logo-icon">
@@ -629,6 +641,11 @@
                             </div>
                         </div>
                         <div class="border-card" style="padding: 24px; margin-bottom: 20px;">
+                            <h3 style="margin-bottom: 8px; font-size: 15px;">Ngôn ngữ</h3>
+                            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">Chọn ngôn ngữ hiển thị của web</p>
+                            <div class="lang-switch lang-switch-settings" data-lang-switch="full" role="group" aria-label="Language"></div>
+                        </div>
+                        <div class="border-card" style="padding: 24px; margin-bottom: 20px;">
                             <h3 style="margin-bottom: 15px; font-size: 15px;">Mô hình AI</h3>
 
                             <div style="margin-bottom: 18px; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(39,200,96,0.06), rgba(59,130,246,0.06)); border: 1px solid rgba(39,200,96,0.15);">
@@ -842,11 +859,8 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <!-- ONNX Runtime Web (for YOLO) -->
     <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.0/dist/ort.min.js"></script>
-    <!-- TFJS + MobileNet + KNN -->
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4"></script>
-    
+    <!-- TFJS + MobileNet + KNN: chỉ nạp khi dùng chế độ Local (xem js/local_trainer.js) -->
+    <script src="js/i18n.js"></script>
     <script src="js/state.js"></script>
     <script src="js/gemini-gateway.js"></script>
     <script src="js/trust.js"></script>

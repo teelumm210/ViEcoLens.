@@ -90,6 +90,7 @@ const YoloDetector = {
                 this.isReady = true;
                 this.isLoading = false;
                 this._updateStatusBadge('ready');
+                this._warmUp();
                 return true;
             } catch (err) {
                 console.error(`[YOLO] Failed to load model "${profile.id}":`, err);
@@ -100,6 +101,15 @@ const YoloDetector = {
         this.isLoading = false;
         this._updateStatusBadge('error');
         return false;
+    },
+
+    // Chạy thử một ảnh trống ngay sau khi nạp: khởi tạo bộ nhớ/WASM sẵn, lần quét thật đầu tiên nhanh hơn rõ rệt.
+    _warmUp() {
+        try {
+            const n = this.inputSize;
+            const dummy = new ort.Tensor('float32', new Float32Array(3 * n * n).fill(0.45), [1, 3, n, n]);
+            this.session.run({ [this.session.inputNames[0]]: dummy }).catch(() => { /* bỏ qua */ });
+        } catch (e) { /* bỏ qua */ }
     },
 
     // Mô hình rác tải được nhưng chạy lỗi (thiếu bộ nhớ, thiếu toán tử...) -> chuyển hẳn sang mô hình COCO nhỏ.
@@ -244,8 +254,10 @@ const YoloDetector = {
         const padX = (this.inputSize - newW) / 2;
         const padY = (this.inputSize - newH) / 2;
 
-        ctx.fillStyle = '#808080';
+        ctx.fillStyle = '#727272';                  // xám 114: màu đệm chuẩn khi huấn luyện YOLO (letterbox)
         ctx.fillRect(0, 0, this.inputSize, this.inputSize);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';         // thu nhỏ ảnh lớn mượt hơn -> giữ chi tiết cho mô hình
         ctx.drawImage(img, padX, padY, newW, newH);
 
         const imageData = ctx.getImageData(0, 0, this.inputSize, this.inputSize);
@@ -416,7 +428,7 @@ const YoloDetector = {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
 
-        return canvas.toDataURL('image/jpeg', 0.85);
+        return canvas.toDataURL('image/jpeg', 0.9);
     },
 
     drawDetections(imageDataUrl, detections) {

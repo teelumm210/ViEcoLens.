@@ -7,11 +7,37 @@ const LocalTrainer = {
     classes: [],
     classMetadata: {}, 
 
+    // TensorFlow.js + MobileNet + KNN khá nặng và chỉ dùng cho chế độ Local -> chỉ tải khi thật sự cần.
+    _loadScript(src) {
+        return new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = src;
+            s.onload = resolve;
+            s.onerror = () => reject(new Error('Không tải được ' + src));
+            document.head.appendChild(s);
+        });
+    },
+
+    async _loadLibs() {
+        if (window.tf && window.mobilenet && window.knnClassifier) return;
+        if (!this._libsPromise) {
+            this._libsPromise = (async () => {
+                if (!window.tf) await this._loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0');
+                await Promise.all([
+                    window.mobilenet ? null : this._loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1'),
+                    window.knnClassifier ? null : this._loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.4')
+                ]);
+            })().catch((e) => { this._libsPromise = null; throw e; });
+        }
+        return this._libsPromise;
+    },
+
     async init() {
         if (this.isInitializing || this.isReady) return true;
         this.isInitializing = true;
         
         try {
+            await this._loadLibs();
             console.log("Loading MobileNet & KNN Classifier...");
             this.classifier = knnClassifier.create();
             
