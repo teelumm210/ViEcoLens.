@@ -1216,10 +1216,17 @@
     100% { transform: translate3d(0, 114vh, 0) rotate(calc(var(--tilt) * -1)); opacity: 0; }
 }
 
+/* Thiết bị bật "giảm chuyển động": vẫn cho lá rơi nhưng rất chậm, đung đưa ít, không làm mờ */
 @media (prefers-reduced-motion: reduce) {
-    .welcome-bg-shapes .leaf { animation: none; opacity: 0.3; top: 12%; }
-    .welcome-bg-shapes .leaf:nth-child(3n) { top: 42%; }
-    .welcome-bg-shapes .leaf:nth-child(3n + 2) { top: 72%; }
+    .welcome-bg-shapes .leaf {
+        animation-name: leafFall;
+        animation-duration: calc(var(--d) * 1.6);
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
+        --sway: 8px;
+        --tilt: 6deg;
+        filter: none;
+    }
 }
 
 /* Điện thoại: bớt lá lớn để không che chữ, giữ nhẹ máy */
