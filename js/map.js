@@ -3,10 +3,11 @@ const EcoMapModule = {
     markers: [], 
     reports: [],
 
-    // Nguồn ô bản đồ: OpenStreetMap là chính, Carto là dự phòng khi OSM bị chặn/lỗi (hay gặp trên di động)
+    // Nguồn ô bản đồ: OpenStreetMap là chính, Esri và OSM.de là dự phòng (không cần API key) khi OSM bị chặn/lỗi (hay gặp trên di động)
     tileSources: [
         { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© OpenStreetMap' } },
-        { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap, © CARTO' } }
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19, attribution: 'Tiles © Esri' } },
+        { url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', opts: { maxZoom: 18, attribution: '© OpenStreetMap' } }
     ],
     tileIndex: 0,
     tileErrors: 0,
@@ -29,7 +30,7 @@ const EcoMapModule = {
         this.tileLayer = L.tileLayer(src.url, src.opts).addTo(this.map);
         this.tileLayer.on('tileerror', () => {
             this.tileErrors++;
-            if (this.tileErrors >= 4 && this.tileIndex < this.tileSources.length - 1) {
+            if (this.tileErrors >= 3 && this.tileIndex < this.tileSources.length - 1) {
                 this.useTileSource(this.tileIndex + 1);
             }
         });
