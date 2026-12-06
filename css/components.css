@@ -658,6 +658,7 @@
 
 .chat-input-wrapper input {
     flex: 1;
+    min-width: 0; /* cho ô nhập co lại trên màn hình hẹp, không đẩy nút gửi ra ngoài khung */
     height: 50px;
     border-radius: 25px;
     background: var(--bg-app);
@@ -692,6 +693,12 @@
 
 .send-btn:active {
     transform: scale(0.9);
+}
+
+/* Điện thoại: thu gọn khoảng đệm để ô nhập + nút mic + nút gửi luôn nằm đủ trong khung */
+@media (max-width: 480px) {
+    .chat-input-wrapper { padding: 12px 14px; gap: 10px; }
+    .chat-input-wrapper input { padding: 0 16px; }
 }
 
 /* ---- Giọng nói (voice.js) ---- */

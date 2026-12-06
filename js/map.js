@@ -3,38 +3,84 @@ const EcoMapModule = {
     markers: [], 
     reports: [],
 
+    // Nguồn ô bản đồ: OpenStreetMap là chính, Carto là dự phòng khi OSM bị chặn/lỗi (hay gặp trên di động)
+    tileSources: [
+        { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© OpenStreetMap' } },
+        { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap, © CARTO' } }
+    ],
+    tileIndex: 0,
+    tileErrors: 0,
+    tileLayer: null,
+
+    // Màn hình bản đồ hiện dần (opacity) nên Leaflet có thể đo sai kích thước lúc khởi tạo -> đo lại nhiều lần
+    refreshSize() {
+        if (!this.map) return;
+        const fix = () => { if (this.map) this.map.invalidateSize(); };
+        requestAnimationFrame(fix);
+        [150, 400, 900].forEach(ms => setTimeout(fix, ms));
+    },
+
+    useTileSource(i) {
+        const src = this.tileSources[i];
+        if (!src) return;
+        if (this.tileLayer) this.map.removeLayer(this.tileLayer);
+        this.tileIndex = i;
+        this.tileErrors = 0;
+        this.tileLayer = L.tileLayer(src.url, src.opts).addTo(this.map);
+        this.tileLayer.on('tileerror', () => {
+            this.tileErrors++;
+            if (this.tileErrors >= 4 && this.tileIndex < this.tileSources.length - 1) {
+                this.useTileSource(this.tileIndex + 1);
+            }
+        });
+    },
+
     init() {
-        if (this.map) return; 
+        if (this.map) { this.refreshSize(); return; }
 
-        this.map = L.map('eco-map-container').setView([14.0583, 108.2772], 6);
+        const container = document.getElementById('eco-map-container');
+        if (!container) return;
+        if (typeof L === 'undefined') {
+            container.innerHTML = '<p style="padding:90px 24px;text-align:center;color:#666;">Không tải được bản đồ. Vui lòng kiểm tra kết nối mạng rồi thử lại.</p>';
+            return;
+        }
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '© OpenStreetMap'
-        }).addTo(this.map);
+        // Nút zoom đặt góc dưới phải để không bị nút "quay lại" che mất
+        this.map = L.map(container, { zoomControl: false }).setView([14.0583, 108.2772], 6);
+        L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
+        this.useTileSource(0);
         this.loadReports();
+        this.refreshSize();
+
+        if (window.ResizeObserver) {
+            new ResizeObserver(() => { if (this.map) this.map.invalidateSize(); }).observe(container);
+        }
+        window.addEventListener('resize', () => this.refreshSize());
+        window.addEventListener('orientationchange', () => this.refreshSize());
 
         if (navigator.geolocation) {
             navigator.geolocation.getCurrentPosition((position) => {
                 const lat = position.coords.latitude;
                 const lng = position.coords.longitude;
-                this.map.flyTo([lat, lng], 15);
-                
+                this.map.invalidateSize();
+                this.map.setView([lat, lng], 15);
+
                 L.marker([lat, lng]).addTo(this.map)
                     .bindPopup("<b>Vị trí của bạn</b>").openPopup();
-                
+
                 window.currentLocation = {lat, lng};
             }, () => {
                 console.log("Giới hạn vị trí.");
-            });
+            }, { timeout: 10000, maximumAge: 60000 });
         }
     },
 
     loadReports() {
-        const saved = localStorage.getItem("eco_map_reports");
-        if (saved) {
-            this.reports = JSON.parse(saved);
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem("eco_map_reports")); } catch (e) { saved = null; }
+        if (Array.isArray(saved)) {
+            this.reports = saved;
         } else {
             // Mẫu demo giả lập 1 số điểm
             this.reports = [
@@ -110,6 +156,8 @@ const EcoMapModule = {
     },
 
     addReport(lat, lng, desc, imgBase64) {
+        if (!this.map) this.init();
+        if (!this.map) return;
         const newReport = {
             id: Date.now().toString(),
             lat,
@@ -122,7 +170,7 @@ const EcoMapModule = {
         this.reports.push(newReport);
         this.saveReports();
         this.renderMarkers();
-        this.map.flyTo([lat, lng], 16);
+        this.map.setView([lat, lng], 16);
     },
 
     markCleaned(id) {

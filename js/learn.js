@@ -304,7 +304,7 @@
     }
 
     // ---------- Trạng thái ----------
-    const ui = { topic: TOPICS[0], custom: '', level: 'medium' };
+    const ui = { topic: TOPICS[0], level: 'medium' };
     let runId = 0;              // tăng mỗi lần đổi màn hình để bỏ qua kết quả AI "về muộn"
     let timers = [];
     let game = null;            // phiên chơi hiện tại
@@ -330,7 +330,7 @@
     const html = (s) => { const r = root(); if (r) r.innerHTML = s; };
 
     function currentTopic() {
-        return clip(ui.custom, 80) || ui.topic;
+        return ui.topic;
     }
 
     // ---------- Màn hình: Menu ----------
@@ -355,10 +355,8 @@
             <div class="border-card learn-setup">
                 <h3 class="section-subtitle">Chủ đề</h3>
                 <div class="learn-chips">
-                    ${TOPICS.map((t) => `<button type="button" class="learn-chip ${!ui.custom && ui.topic === t ? 'active' : ''}" data-action="topic" data-value="${esc(t)}">${esc(t)}</button>`).join('')}
+                    ${TOPICS.map((t) => `<button type="button" class="learn-chip ${ui.topic === t ? 'active' : ''}" data-action="topic" data-value="${esc(t)}">${esc(t)}</button>`).join('')}
                 </div>
-                <input type="text" id="learn-custom-topic" class="learn-input" maxlength="80"
-                    placeholder="Hoặc tự nhập chủ đề (vd: rác thải ở biển)" value="${esc(ui.custom)}">
 
                 <h3 class="section-subtitle" style="margin-top:16px;">Độ khó</h3>
                 <div class="learn-levels">
@@ -748,7 +746,7 @@
         const a = el.dataset.action;
 
         if (a === 'home') renderHub();
-        else if (a === 'topic') { ui.topic = el.dataset.value; ui.custom = ''; renderHub(); }
+        else if (a === 'topic') { ui.topic = el.dataset.value; renderHub(); }
         else if (a === 'level') { ui.level = el.dataset.value; renderHub(); }
         else if (a === 'start') start(el.dataset.kind);
         else if (a === 'answer') answer(Number(el.dataset.i));
@@ -758,19 +756,11 @@
         else if (a === 'right') matchRight(Number(el.dataset.i));
     }
 
-    function onInput(e) {
-        if (e.target && e.target.id === 'learn-custom-topic') {
-            ui.custom = e.target.value;
-            document.querySelectorAll('.learn-chip[data-action="topic"]').forEach((b) => b.classList.toggle('active', !ui.custom && b.dataset.value === ui.topic));
-        }
-    }
-
     function init() {
         const r = root();
         if (!r || r.dataset.bound) return;
         r.dataset.bound = '1';
         r.addEventListener('click', onClick);
-        r.addEventListener('input', onInput);
         renderHub();
     }
 
