@@ -3,11 +3,12 @@ const EcoMapModule = {
     markers: [], 
     reports: [],
 
-    // Nguồn ô bản đồ: OpenStreetMap là chính, Esri và OSM.de là dự phòng (không cần API key) khi OSM bị chặn/lỗi (hay gặp trên di động)
+    // Nguồn ô bản đồ: OpenStreetMap là chính, OSM.de / OSM France dự phòng (dữ liệu OSM luôn mới); Esri chỉ là phương án cuối vì ranh giới hành chính cũ khi OSM bị chặn/lỗi (hay gặp trên di động)
     tileSources: [
         { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© OpenStreetMap' } },
-        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19, attribution: 'Tiles © Esri' } },
-        { url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', opts: { maxZoom: 18, attribution: '© OpenStreetMap' } }
+        { url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', opts: { maxZoom: 18, attribution: '© OpenStreetMap' } },
+        { url: 'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© OpenStreetMap France' } },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19, attribution: 'Tiles © Esri' } }
     ],
     tileIndex: 0,
     tileErrors: 0,
@@ -36,6 +37,34 @@ const EcoMapModule = {
         });
     },
 
+    // Ranh giới 34 tỉnh/thành (sau sáp nhập 1/7/2025) vẽ đè lên nền bản đồ.
+    // Dữ liệu: nguyenduy1133/Free-GIS-Data, đã làm gọn (~230 KB) trong data/vn-provinces-34.json
+    loadProvinces() {
+        if (!this.map) return;
+        if (!this.map.getPane('provinces')) {
+            const pane = this.map.createPane('provinces');
+            pane.style.zIndex = 350;
+        }
+        fetch('data/vn-provinces-34.json')
+            .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+            .then(geo => {
+                if (!this.map) return;
+                this.provinceLayer = L.geoJSON(geo, {
+                    pane: 'provinces',
+                    style: { color: '#1E9F4A', weight: 2, opacity: 0.9, fillColor: '#27C860', fillOpacity: 0.06 },
+                    onEachFeature: (feature, layer) => {
+                        const p = feature.properties || {};
+                        const extra = p.merged && p.merged !== p.name ? `<br><small>Gồm: ${p.merged}</small>` : '';
+                        layer.bindTooltip(`<b>${p.name}</b>${extra}`, { sticky: true });
+                    }
+                }).addTo(this.map);
+                if (this.map.attributionControl) {
+                    this.map.attributionControl.addAttribution('Ranh giới 34 tỉnh: Free-GIS-Data');
+                }
+            })
+            .catch(err => console.log('Không tải được ranh giới 34 tỉnh:', err));
+    },
+
     init() {
         if (this.map) { this.refreshSize(); return; }
 
@@ -51,6 +80,7 @@ const EcoMapModule = {
         L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
         this.useTileSource(0);
+        this.loadProvinces();
         this.loadReports();
         this.refreshSize();
 
