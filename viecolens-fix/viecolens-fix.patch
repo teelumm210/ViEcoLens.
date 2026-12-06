@@ -1,0 +1,208 @@
+diff --git a/css/components.css b/css/components.css
+index 09f38c7..256e98c 100644
+--- a/css/components.css
++++ b/css/components.css
+@@ -658,6 +658,7 @@
+ 
+ .chat-input-wrapper input {
+     flex: 1;
++    min-width: 0; /* cho ô nhập co lại trên màn hình hẹp, không đẩy nút gửi ra ngoài khung */
+     height: 50px;
+     border-radius: 25px;
+     background: var(--bg-app);
+@@ -694,6 +695,12 @@
+     transform: scale(0.9);
+ }
+ 
++/* Điện thoại: thu gọn khoảng đệm để ô nhập + nút mic + nút gửi luôn nằm đủ trong khung */
++@media (max-width: 480px) {
++    .chat-input-wrapper { padding: 12px 14px; gap: 10px; }
++    .chat-input-wrapper input { padding: 0 16px; }
++}
++
+ /* ---- Giọng nói (voice.js) ---- */
+ .voice-mic-btn {
+     width: 46px;
+diff --git a/js/learn.js b/js/learn.js
+index febe9c5..ca2f286 100644
+--- a/js/learn.js
++++ b/js/learn.js
+@@ -304,7 +304,7 @@
+     }
+ 
+     // ---------- Trạng thái ----------
+-    const ui = { topic: TOPICS[0], custom: '', level: 'medium' };
++    const ui = { topic: TOPICS[0], level: 'medium' };
+     let runId = 0;              // tăng mỗi lần đổi màn hình để bỏ qua kết quả AI "về muộn"
+     let timers = [];
+     let game = null;            // phiên chơi hiện tại
+@@ -330,7 +330,7 @@
+     const html = (s) => { const r = root(); if (r) r.innerHTML = s; };
+ 
+     function currentTopic() {
+-        return clip(ui.custom, 80) || ui.topic;
++        return ui.topic;
+     }
+ 
+     // ---------- Màn hình: Menu ----------
+@@ -355,10 +355,8 @@
+             <div class="border-card learn-setup">
+                 <h3 class="section-subtitle">Chủ đề</h3>
+                 <div class="learn-chips">
+-                    ${TOPICS.map((t) => `<button type="button" class="learn-chip ${!ui.custom && ui.topic === t ? 'active' : ''}" data-action="topic" data-value="${esc(t)}">${esc(t)}</button>`).join('')}
++                    ${TOPICS.map((t) => `<button type="button" class="learn-chip ${ui.topic === t ? 'active' : ''}" data-action="topic" data-value="${esc(t)}">${esc(t)}</button>`).join('')}
+                 </div>
+-                <input type="text" id="learn-custom-topic" class="learn-input" maxlength="80"
+-                    placeholder="Hoặc tự nhập chủ đề (vd: rác thải ở biển)" value="${esc(ui.custom)}">
+ 
+                 <h3 class="section-subtitle" style="margin-top:16px;">Độ khó</h3>
+                 <div class="learn-levels">
+@@ -748,7 +746,7 @@
+         const a = el.dataset.action;
+ 
+         if (a === 'home') renderHub();
+-        else if (a === 'topic') { ui.topic = el.dataset.value; ui.custom = ''; renderHub(); }
++        else if (a === 'topic') { ui.topic = el.dataset.value; renderHub(); }
+         else if (a === 'level') { ui.level = el.dataset.value; renderHub(); }
+         else if (a === 'start') start(el.dataset.kind);
+         else if (a === 'answer') answer(Number(el.dataset.i));
+@@ -758,19 +756,11 @@
+         else if (a === 'right') matchRight(Number(el.dataset.i));
+     }
+ 
+-    function onInput(e) {
+-        if (e.target && e.target.id === 'learn-custom-topic') {
+-            ui.custom = e.target.value;
+-            document.querySelectorAll('.learn-chip[data-action="topic"]').forEach((b) => b.classList.toggle('active', !ui.custom && b.dataset.value === ui.topic));
+-        }
+-    }
+-
+     function init() {
+         const r = root();
+         if (!r || r.dataset.bound) return;
+         r.dataset.bound = '1';
+         r.addEventListener('click', onClick);
+-        r.addEventListener('input', onInput);
+         renderHub();
+     }
+ 
+diff --git a/js/map.js b/js/map.js
+index a6c54c3..e313655 100644
+--- a/js/map.js
++++ b/js/map.js
+@@ -3,38 +3,84 @@ const EcoMapModule = {
+     markers: [], 
+     reports: [],
+ 
++    // Nguồn ô bản đồ: OpenStreetMap là chính, Carto là dự phòng khi OSM bị chặn/lỗi (hay gặp trên di động)
++    tileSources: [
++        { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© OpenStreetMap' } },
++        { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', opts: { maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap, © CARTO' } }
++    ],
++    tileIndex: 0,
++    tileErrors: 0,
++    tileLayer: null,
++
++    // Màn hình bản đồ hiện dần (opacity) nên Leaflet có thể đo sai kích thước lúc khởi tạo -> đo lại nhiều lần
++    refreshSize() {
++        if (!this.map) return;
++        const fix = () => { if (this.map) this.map.invalidateSize(); };
++        requestAnimationFrame(fix);
++        [150, 400, 900].forEach(ms => setTimeout(fix, ms));
++    },
++
++    useTileSource(i) {
++        const src = this.tileSources[i];
++        if (!src) return;
++        if (this.tileLayer) this.map.removeLayer(this.tileLayer);
++        this.tileIndex = i;
++        this.tileErrors = 0;
++        this.tileLayer = L.tileLayer(src.url, src.opts).addTo(this.map);
++        this.tileLayer.on('tileerror', () => {
++            this.tileErrors++;
++            if (this.tileErrors >= 4 && this.tileIndex < this.tileSources.length - 1) {
++                this.useTileSource(this.tileIndex + 1);
++            }
++        });
++    },
++
+     init() {
+-        if (this.map) return; 
++        if (this.map) { this.refreshSize(); return; }
+ 
+-        this.map = L.map('eco-map-container').setView([14.0583, 108.2772], 6);
++        const container = document.getElementById('eco-map-container');
++        if (!container) return;
++        if (typeof L === 'undefined') {
++            container.innerHTML = '<p style="padding:90px 24px;text-align:center;color:#666;">Không tải được bản đồ. Vui lòng kiểm tra kết nối mạng rồi thử lại.</p>';
++            return;
++        }
+ 
+-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+-            maxZoom: 19,
+-            attribution: '© OpenStreetMap'
+-        }).addTo(this.map);
++        // Nút zoom đặt góc dưới phải để không bị nút "quay lại" che mất
++        this.map = L.map(container, { zoomControl: false }).setView([14.0583, 108.2772], 6);
++        L.control.zoom({ position: 'bottomright' }).addTo(this.map);
+ 
++        this.useTileSource(0);
+         this.loadReports();
++        this.refreshSize();
++
++        if (window.ResizeObserver) {
++            new ResizeObserver(() => { if (this.map) this.map.invalidateSize(); }).observe(container);
++        }
++        window.addEventListener('resize', () => this.refreshSize());
++        window.addEventListener('orientationchange', () => this.refreshSize());
+ 
+         if (navigator.geolocation) {
+             navigator.geolocation.getCurrentPosition((position) => {
+                 const lat = position.coords.latitude;
+                 const lng = position.coords.longitude;
+-                this.map.flyTo([lat, lng], 15);
+-                
++                this.map.invalidateSize();
++                this.map.setView([lat, lng], 15);
++
+                 L.marker([lat, lng]).addTo(this.map)
+                     .bindPopup("<b>Vị trí của bạn</b>").openPopup();
+-                
++
+                 window.currentLocation = {lat, lng};
+             }, () => {
+                 console.log("Giới hạn vị trí.");
+-            });
++            }, { timeout: 10000, maximumAge: 60000 });
+         }
+     },
+ 
+     loadReports() {
+-        const saved = localStorage.getItem("eco_map_reports");
+-        if (saved) {
+-            this.reports = JSON.parse(saved);
++        let saved = null;
++        try { saved = JSON.parse(localStorage.getItem("eco_map_reports")); } catch (e) { saved = null; }
++        if (Array.isArray(saved)) {
++            this.reports = saved;
+         } else {
+             // Mẫu demo giả lập 1 số điểm
+             this.reports = [
+@@ -110,6 +156,8 @@ const EcoMapModule = {
+     },
+ 
+     addReport(lat, lng, desc, imgBase64) {
++        if (!this.map) this.init();
++        if (!this.map) return;
+         const newReport = {
+             id: Date.now().toString(),
+             lat,
+@@ -122,7 +170,7 @@ const EcoMapModule = {
+         this.reports.push(newReport);
+         this.saveReports();
+         this.renderMarkers();
+-        this.map.flyTo([lat, lng], 16);
++        this.map.setView([lat, lng], 16);
+     },
+ 
+     markCleaned(id) {
