@@ -93,7 +93,6 @@
             throw makeError('AI trả về dữ liệu không đúng định dạng JSON.', 'badjson');
         }
     }
-
     async function generateJSON({ system, prompt, schema, temperature = 0.9 }) {
         const generationConfig = { temperature, responseMimeType: 'application/json' };
         if (schema) generationConfig.responseSchema = schema;
