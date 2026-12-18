@@ -89,7 +89,12 @@ const GeminiManager = {
         }
 
         if (window.ecoState && window.ecoState.aiEngine === 'yolo_gemini') {
-            this._preloadYolo();
+            const go = () => {
+                if (window.ecoState && window.ecoState.aiEngine === 'yolo_gemini') this._preloadYolo();
+            };
+            const idle = () => (window.requestIdleCallback ? window.requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 1500));
+            if (document.readyState === 'complete') idle();
+            else window.addEventListener('load', idle, { once: true });
         }
     },
 

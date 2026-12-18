@@ -115,10 +115,14 @@ const CameraManager = {
             }, 400);
         }
 
+        const vw = this.videoElement.videoWidth;
+        const vh = this.videoElement.videoHeight;
+        const MAX_SIDE = 1280;
+        const k = Math.min(1, MAX_SIDE / Math.max(vw, vh));
         const canvas = document.createElement('canvas');
-        canvas.width = this.videoElement.videoWidth;
-        canvas.height = this.videoElement.videoHeight;
-        canvas.getContext('2d').drawImage(this.videoElement, 0, 0);
+        canvas.width = Math.round(vw * k);
+        canvas.height = Math.round(vh * k);
+        canvas.getContext('2d').drawImage(this.videoElement, 0, 0, canvas.width, canvas.height);
 
         const imageDataUrl = canvas.toDataURL('image/jpeg', 0.85);
         this.processImage(imageDataUrl);

@@ -63,8 +63,44 @@ const YoloDetector = {
         'bus': 'Xe buýt', 'truck': 'Xe tải', 'bird': 'Chim', 'cat': 'Mèo', 'dog': 'Chó'
     },
 
-    async init() {
-        if (this.isLoading || this.isReady) return this.isReady;
+    MODEL_CACHE: 'viecolens-models-v1',
+
+    async _modelSource(path) {
+        const out = { src: path, fromCache: false };
+        try {
+            if (!('caches' in window)) return out;
+            const cache = await caches.open(this.MODEL_CACHE);
+            const hit = await cache.match(path);
+            if (hit && hit.ok) {
+                out.src = new Uint8Array(await hit.arrayBuffer());
+                out.fromCache = true;
+                return out;
+            }
+            const res = await fetch(path);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const buf = await res.arrayBuffer();
+            const type = res.headers.get('content-type') || 'application/octet-stream';
+            cache.put(path, new Response(buf, { headers: { 'content-type': type } })).catch(() => { });
+            out.src = new Uint8Array(buf);
+            return out;
+        } catch (e) {
+            return { src: path, fromCache: false };
+        }
+    },
+
+    async _dropCachedModel(path) {
+        try { const c = await caches.open(this.MODEL_CACHE); await c.delete(path); } catch (e) { }
+    },
+
+    init() {
+        if (this.isReady) return Promise.resolve(true);
+        if (!this._initPromise) {
+            this._initPromise = this._doInit().finally(() => { this._initPromise = null; });
+        }
+        return this._initPromise;
+    },
+
+    async _doInit() {
         this.isLoading = true;
 
         let order = [this._wasteProfile, this._cocoProfile];
@@ -76,10 +112,16 @@ const YoloDetector = {
                 console.log(`[YOLO] Loading model "${profile.id}" (${profile.modelPath})...`);
                 const startTime = performance.now();
 
-                this.session = await ort.InferenceSession.create(profile.modelPath, {
-                    executionProviders: ['wasm'],
-                    graphOptimizationLevel: 'all'
-                });
+                const model = await this._modelSource(profile.modelPath);
+                try {
+                    this.session = await ort.InferenceSession.create(model.src, {
+                        executionProviders: ['wasm'],
+                        graphOptimizationLevel: 'all'
+                    });
+                } catch (e) {
+                    if (model.fromCache) await this._dropCachedModel(profile.modelPath);
+                    throw e;
+                }
 
                 this._applyProfile(profile);
 
@@ -130,6 +172,7 @@ const YoloDetector = {
 
     async detect(imageSource) {
         if (!this.isReady) {
+            if (this.isLoading) return null;
             const loaded = await this.init();
             if (!loaded) return null;
         }

@@ -46,10 +46,12 @@ export async function checkRate(store, ip, now = Date.now()) {
     if (r.d !== day) { r.d = day; r.dn = 0; }
     r.mn = (Number(r.mn) || 0) + 1;
     r.dn = (Number(r.dn) || 0) + 1;
-    await store.setJSON(key, r);
-    if (r.mn > LIMIT_PER_MIN) return { ok: false, retryAfter: 60 };
-    if (r.dn > LIMIT_PER_DAY) return { ok: false, retryAfter: 3600 };
-    return { ok: true };
+    const write = store.setJSON(key, r);
+    if (r.mn > LIMIT_PER_MIN || r.dn > LIMIT_PER_DAY) {
+        await write;
+        return r.mn > LIMIT_PER_MIN ? { ok: false, retryAfter: 60 } : { ok: false, retryAfter: 3600 };
+    }
+    return { ok: true, write };
 }
 
 function clientIp(req, context) {
@@ -60,11 +62,14 @@ export default async (req, context) => {
     if (req.method !== 'POST') return fail(405, 'Method not allowed');
     if (!sameSite(req)) return fail(403, 'Yêu cầu không hợp lệ.', 'FORBIDDEN');
 
+    let pendingWrite = null;
     try {
         const ip = clientIp(req, context);
         if (ip) {
             const { getStore } = await import('@netlify/blobs');
             const rl = await checkRate(getStore({ name: 'ecolens-ratelimit', consistency: 'strong' }), ip);
+            pendingWrite = rl.write || null;
+            if (pendingWrite) pendingWrite.catch(() => { });
             if (!rl.ok) {
                 const res = fail(429, `Bạn gửi quá nhanh, hãy thử lại sau. (retry in ${rl.retryAfter}s)`, 'RATE_LIMITED');
                 res.headers.set('Retry-After', String(rl.retryAfter));
@@ -128,6 +133,7 @@ export default async (req, context) => {
         return fail(502, 'Không kết nối được tới Gemini.', 'UPSTREAM');
     } finally {
         clearTimeout(timer);
+        if (pendingWrite) { try { await pendingWrite; } catch (e) { } }
     }
 
     return new Response(text, {

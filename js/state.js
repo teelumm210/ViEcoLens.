@@ -29,7 +29,9 @@ const StateManager = {
         this._emptyHistoryHtml = document.getElementById('activity-list')?.innerHTML || '';
         this.updateAllUI();
         this.loadLeaderboard();
-        this.initChart();
+        const buildCharts = () => { if (!this.pieChartInstance && window.Chart) this.initChart(); };
+        if (window.requestIdleCallback) window.requestIdleCallback(buildCharts, { timeout: 2500 });
+        else setTimeout(buildCharts, 800);
     },
  
     getRankTitle(pts) {
