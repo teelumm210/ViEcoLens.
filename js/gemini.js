@@ -276,7 +276,7 @@ const GeminiManager = {
 
         r.percentage = window.ecoScore.forTag(r.tag);
 
-        const b = r.boundingBox;
+        const b = this._scaleBox(r.boundingBox);
         let box = null;
         if (b && [b.x, b.y, b.width, b.height].every((n) => typeof n === 'number' && isFinite(n))
             && b.x <= 1 && b.y <= 1 && b.width <= 1.01 && b.height <= 1.01) {
@@ -294,6 +294,26 @@ const GeminiManager = {
         this._applyTagColors(r);
         r._multi = true;
         return r;
+    },
+
+    _scaleBox(b) {
+        if (!b || typeof b !== 'object') return b;
+        const v = [b.x, b.y, b.width, b.height];
+        if (!v.every((n) => typeof n === 'number' && isFinite(n) && n >= 0)) return b;
+        if (Math.max(...v) <= 1.01) return b;
+        const k = b.x + b.width <= 100 && b.y + b.height <= 100 ? 100 : (Math.max(...v) <= 1000 && b.x + b.width <= 1000 && b.y + b.height <= 1000 ? 1000 : 0);
+        if (!k) return b;
+        return { x: b.x / k, y: b.y / k, width: b.width / k, height: b.height / k };
+    },
+
+    _dedupeItems(items) {
+        const kept = [];
+        items.forEach((it) => {
+            const dup = kept.some((k) => k.name.toLowerCase() === it.name.toLowerCase()
+                && k.boundingBox && it.boundingBox && this._boxIou(k.boundingBox, it.boundingBox) >= 0.6);
+            if (!dup) kept.push(it);
+        });
+        return kept;
     },
 
     _normalizeTrustFields(r) {
@@ -401,7 +421,7 @@ const GeminiManager = {
             if (parsed && !Array.isArray(parsed)) parsed = parsed.items || parsed.objects || [parsed];
             if (!Array.isArray(parsed) || !parsed.length) return false;
 
-            const items = parsed.slice(0, 8).map((it) => this._normalizeItem(it, detections)).filter(Boolean);
+            const items = this._dedupeItems(parsed.slice(0, 8).map((it) => this._normalizeItem(it, detections)).filter(Boolean));
             if (!items.length) return false;
 
             await this._showMulti(imageDataUrl, items);
