@@ -1,16 +1,10 @@
-// eco.js — Eco Streak: điểm danh hằng ngày, chuỗi ngày, huy hiệu, Eco Plant, nhiệm vụ xanh, cửa hàng Eco Rewards.
-//
-// MÁY CHỦ quyết định tất cả (ngày tính theo giờ Việt Nam): trình duyệt chỉ hiển thị và "xin" thực hiện hành động.
-// Vì dữ liệu nằm trên tài khoản, đăng xuất rồi đăng nhập lại (hay đổi thiết bị) cũng không nhận thêm điểm trong ngày.
-// Cần đăng nhập tài khoản máy chủ; khách / tài khoản lưu cục bộ chỉ thấy lời mời đăng nhập.
-// Mọi nội dung dựng bằng DOM (textContent), không dùng innerHTML với dữ liệu từ máy chủ.
 (() => {
     'use strict';
 
     const $ = (id) => document.getElementById(id);
     const auth = () => window.ecoAuth;
 
-    let S = null;            // trạng thái từ máy chủ
+    let S = null;
     let busy = false;
     let bannerShown = false;
 
@@ -23,7 +17,6 @@
         fruit: { emoji: '🍎', label: 'Cây ra quả' }
     };
 
-    // ---------- tiện ích DOM ----------
     function el(tag, cls, text) {
         const e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -48,7 +41,6 @@
     const toast = (m) => (auth() && auth().toast) ? auth().toast(m) : null;
     const frameClass = (id) => (/^frame_[a-z]+$/.test(id || '') ? ' eco-frame ' + id : '');
 
-    // ---------- gọi máy chủ ----------
     async function call(method, path, body) {
         const a = auth();
         if (!a || !a.api) return { unavailable: true };
@@ -68,12 +60,11 @@
         });
     }
 
-    // Nút lối vào ở Hồ sơ: cho biết chuỗi hiện tại và nhắc điểm danh
     function updateEntry() {
         const t = $('eco-entry-text');
         const dot = $('eco-entry-dot');
         if (!t) return;
-        if (!S) { t.textContent = 'Điểm danh mỗi ngày để nhận Eco Points'; dot?.classList.add('hidden'); return; }
+        if (!S) { t.textContent = 'Điểm danh mỗi ngày để nhận Điểm Xanh'; dot?.classList.add('hidden'); return; }
         t.textContent = S.streak.current > 0 ? `🔥 ${S.streak.current} ngày liên tiếp` : 'Bắt đầu chuỗi ngày của bạn';
         dot?.classList.toggle('hidden', S.streak.checkedInToday);
     }
@@ -87,7 +78,6 @@
         return { unavailable: !!r.unavailable, status: r.status };
     }
 
-    // Thực hiện một hành động; trả về dữ liệu máy chủ hoặc null
     async function act(path, okMsg) {
         if (busy) return null;
         busy = true;
@@ -107,16 +97,15 @@
         applyState(r.data.state);
         render();
         if (okMsg) toast(okMsg(r.data));
-        if (S.points !== beforePts && auth().refresh) auth().refresh();      // đồng bộ lịch sử điểm ở Hồ sơ
+        if (S.points !== beforePts && auth().refresh) auth().refresh();
         return r.data;
     }
 
-    // ---------- Hành động ----------
     const doCheckin = () => act('/api/eco/checkin', (d) => {
         if (d.already) return 'Hôm nay bạn đã điểm danh rồi. Mai quay lại nhé!';
         const g = d.gained || {};
         const badges = (g.badges || []).map((b) => b.name);
-        let m = `✅ Điểm danh thành công: +${g.points} Eco Points, chuỗi ${g.streak} ngày, +1 bình nước`;
+        let m = `✅ Điểm danh thành công: +${g.points} Điểm Xanh, chuỗi ${g.streak} ngày, +1 bình nước`;
         if (g.seed) m += ', +1 hạt giống';
         if (badges.length) m += `. 🎉 Mở khóa huy hiệu ${badges.join(', ')}!`;
         return m;
@@ -128,8 +117,8 @@
         if (w === S.plant.fruitAt) return '🍎 Cây đã ra quả, hãy thu hoạch!';
         return `💧 Đã tưới cây (${w}/${S.plant.fruitAt})`;
     });
-    const doHarvest = () => act('/api/eco/harvest', (d) => `🍎 Thu hoạch xong: +${fmtNum(d.gained.points)} Eco Points và 1 hạt giống mới!`);
-    const doMission = () => act('/api/eco/mission', (d) => `🌿 Hoàn thành nhiệm vụ: +${d.gained.points} Eco Points`);
+    const doHarvest = () => act('/api/eco/harvest', (d) => `🍎 Thu hoạch xong: +${fmtNum(d.gained.points)} Điểm Xanh và 1 hạt giống mới!`);
+    const doMission = () => act('/api/eco/mission', (d) => `🌿 Hoàn thành nhiệm vụ: +${d.gained.points} Điểm Xanh`);
 
     async function postWith(path, body, okMsg) {
         if (busy) return;
@@ -147,7 +136,6 @@
     const buy = (item) => postWith('/api/eco/buy', { itemId: item.id }, `🛍️ Đã mở khóa ${item.name}`);
     const equip = (id) => postWith('/api/eco/equip', { itemId: id }, id ? '✨ Đã đeo khung mới' : 'Đã gỡ khung');
 
-    // ---------- Dựng giao diện ----------
     function card(title, iconCls) {
         const c = el('section', 'eco-card');
         if (title) {
@@ -186,12 +174,12 @@
 
         const btn = S.streak.checkedInToday
             ? button('eco-checkin done', 'Hôm nay bạn đã điểm danh', null, 'fa-solid fa-circle-check')
-            : button('eco-checkin', `Điểm danh hôm nay (+${S.streak.checkinPoints} Eco Points)`, doCheckin, 'fa-solid fa-calendar-check');
+            : button('eco-checkin', `Điểm danh hôm nay (+${S.streak.checkinPoints} Điểm Xanh)`, doCheckin, 'fa-solid fa-calendar-check');
         btn.disabled = S.streak.checkedInToday;
         hero.appendChild(btn);
 
         const pts = el('div', 'eco-points');
-        pts.appendChild(el('span', '', 'Eco Points dùng được'));
+        pts.appendChild(el('span', '', 'Điểm Xanh dùng được'));
         pts.appendChild(el('b', '', fmtNum(S.balance)));
         pts.appendChild(el('small', '', `Tổng điểm xếp hạng: ${fmtNum(S.points)} (mua đồ không làm giảm hạng của bạn)`));
         hero.appendChild(pts);
@@ -208,7 +196,7 @@
         c.appendChild(row);
         const b = S.mission.done
             ? button('eco-btn done', 'Đã hoàn thành hôm nay', null, 'fa-solid fa-check')
-            : button('eco-btn', `Mình đã làm xong (+${S.mission.points} Eco Points)`, doMission, 'fa-solid fa-circle-check');
+            : button('eco-btn', `Mình đã làm xong (+${S.mission.points} Điểm Xanh)`, doMission, 'fa-solid fa-circle-check');
         b.disabled = S.mission.done;
         c.appendChild(b);
         c.appendChild(el('p', 'eco-note', 'Nhiệm vụ dựa trên sự trung thực của bạn, mỗi ngày nhận điểm một lần.'));
@@ -218,12 +206,11 @@
     function renderPlant(root) {
         const p = S.plant;
         const info = PLANT[p.stage] || PLANT.none;
-        const c = card('Eco Plant', 'fa-solid fa-seedling');
+        const c = card('Cây Xanh', 'fa-solid fa-seedling');
 
         const stage = el('div', 'eco-plant-stage');
         stage.appendChild(el('div', 'eco-plant-emoji', info.emoji));
         stage.appendChild(el('strong', '', info.label));
-        // vật trang trí đã mua
         const decor = S.shop.filter((it) => it.kind === 'decor' && it.owned);
         if (decor.length) {
             const d = el('div', 'eco-decor');
@@ -255,7 +242,7 @@
             b = p.seeds > 0 ? button('eco-btn', 'Gieo hạt giống', doPlant, 'fa-solid fa-seedling') : button('eco-btn', 'Chưa có hạt giống', null, 'fa-solid fa-seedling');
             b.disabled = p.seeds < 1;
         } else if (p.waterings >= p.fruitAt) {
-            b = button('eco-btn harvest', `Thu hoạch (+${fmtNum(p.harvestPoints)} Eco Points)`, doHarvest, 'fa-solid fa-apple-whole');
+            b = button('eco-btn harvest', `Thu hoạch (+${fmtNum(p.harvestPoints)} Điểm Xanh)`, doHarvest, 'fa-solid fa-apple-whole');
         } else if (p.wateredToday) {
             b = button('eco-btn done', 'Hôm nay đã tưới, mai quay lại nhé', null, 'fa-solid fa-droplet');
             b.disabled = true;
@@ -293,8 +280,8 @@
     }
 
     function renderShop(root) {
-        const c = card('Eco Rewards', 'fa-solid fa-gift');
-        c.appendChild(el('p', 'eco-note', `Bạn có ${fmtNum(S.balance)} Eco Points dùng được.`));
+        const c = card('Quà Xanh', 'fa-solid fa-gift');
+        c.appendChild(el('p', 'eco-note', `Bạn có ${fmtNum(S.balance)} Điểm Xanh dùng được.`));
         const groups = [['frame', 'Khung hồ sơ'], ['badge', 'Huy hiệu'], ['decor', 'Vật trang trí cho vườn']];
         groups.forEach(([kind, title]) => {
             c.appendChild(el('h4', 'eco-shop-title', title));
@@ -335,12 +322,12 @@
         const a = auth();
         if (!a || !a.isServerMode || !a.isServerMode()) {
             const local = a && a.isSignedIn && a.isSignedIn() && a.currentUser;
-            renderMessage(root, 'Eco Streak', local
+            renderMessage(root, 'Chuỗi Xanh', local
                 ? 'Tài khoản của bạn đang lưu trên thiết bị này. Hãy đăng nhập lại (cùng tên đăng nhập và mật khẩu) để chuyển lên máy chủ, điểm hiện có sẽ được giữ nguyên. Cần có mạng.'
-                : 'Đăng nhập tài khoản để điểm danh mỗi ngày, giữ chuỗi, mở khóa huy hiệu và chăm cây Eco Plant. Dữ liệu được lưu trên máy chủ nên dùng được ở mọi thiết bị (cần có mạng).', true);
+                : 'Đăng nhập tài khoản để điểm danh mỗi ngày, giữ chuỗi, mở khóa huy hiệu và chăm cây Cây Xanh. Dữ liệu được lưu trên máy chủ nên dùng được ở mọi thiết bị (cần có mạng).', true);
             return;
         }
-        if (!S) { renderMessage(root, 'Eco Streak', 'Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.', false); return; }
+        if (!S) { renderMessage(root, 'Chuỗi Xanh', 'Chưa kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.', false); return; }
         renderHero(root);
         renderMission(root);
         renderPlant(root);
@@ -355,15 +342,14 @@
         render();
     }
 
-    // ---------- Nhắc điểm danh (một lần mỗi lần mở trang, khi chưa điểm danh hôm nay) ----------
     function showBanner() {
         if (bannerShown || !S || S.streak.checkedInToday || $('eco-banner')) return;
-        if ($('welcome-screen')) return;                          // đang ở màn hình chào
+        if ($('welcome-screen')) return;
         bannerShown = true;
         const b = el('div', 'eco-banner');
         b.id = 'eco-banner';
         b.setAttribute('role', 'status');
-        b.appendChild(el('span', 'eco-banner-text', `🔥 Điểm danh hôm nay nhận +${S.streak.checkinPoints} Eco Points`));
+        b.appendChild(el('span', 'eco-banner-text', `🔥 Điểm danh hôm nay nhận +${S.streak.checkinPoints} Điểm Xanh`));
         b.appendChild(button('eco-banner-btn', 'Điểm danh', async () => { b.remove(); await doCheckin(); }));
         const x = button('eco-banner-x', '✕', () => b.remove());
         x.setAttribute('aria-label', 'Đóng');
@@ -376,7 +362,7 @@
         const res = await load();
         if (!res.ok) return;
         let tries = 0;
-        const t = setInterval(() => {                             // chờ người dùng qua màn hình chào
+        const t = setInterval(() => {
             tries++;
             if (!$('welcome-screen') || tries > 40) { clearInterval(t); showBanner(); }
         }, 1500);

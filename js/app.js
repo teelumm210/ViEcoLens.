@@ -1,6 +1,5 @@
  
 document.addEventListener('DOMContentLoaded', () => {
-    // ---- Welcome Screen ----
     const welcomeScreen = document.getElementById('welcome-screen');
     const startBtn = document.getElementById('welcome-start-btn');
  
@@ -18,9 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (startBtn && welcomeScreen) {
         startBtn.addEventListener('click', async () => {
-            // Chờ kiểm tra phiên đăng nhập trên máy chủ (rất nhanh) để không hiện form đăng nhập oan
-            try { await window.ecoAuth?.ready; } catch (e) { /* bỏ qua */ }
-            // Chưa đăng nhập (và chưa chọn dùng thử) -> hiện form đăng nhập / tạo tài khoản
+            try { await window.ecoAuth?.ready; } catch (e) { }
             if (window.ecoAuth && !window.ecoAuth.isSignedIn()) {
                 window.ecoAuth.showPanel();
                 return;
@@ -29,13 +26,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // ---- Navigation ----
     const desktopNavItems = document.querySelectorAll('.sidebar-nav .nav-item');
     const mobileNavItems = document.querySelectorAll('.mobile-bottom-nav .nav-item');
     const screens = document.querySelectorAll('.screen');
  
     function navigateTo(targetId) {
-        // Dừng đọc to / đang nghe khi chuyển màn hình (không gửi tin nhắn dở dang)
         window.ecoVoice?.stop();
         window.ecoSTT?.cancel();
  
@@ -63,15 +58,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.EcoMapModule) window.EcoMapModule.init();
         }
 
-        // Greeny Live dùng camera riêng: bật khi vào, tắt hẳn khi rời đi
         if (targetId === 'live-screen') window.ecoLive?.start();
         else window.ecoLive?.stop();
 
-        // Học & Chơi: làm mới menu khi vào, dừng đồng hồ/trò chơi dở khi rời đi
         if (targetId === 'learn-screen') window.ecoLearn?.onEnter();
         else window.ecoLearn?.onLeave();
 
-        // Eco Streak / Eco Education: tải dữ liệu mới nhất từ máy chủ khi vào
         if (targetId === 'eco-screen') window.ecoStreak?.onEnter();
         if (targetId === 'edu-screen') window.ecoEdu?.onEnter();
     }
@@ -277,7 +269,6 @@ document.addEventListener('DOMContentLoaded', () => {
                         const files = e.target.files;
                         if (!files || files.length === 0) return;
                         
-                        // Xử lý tuần tự ảnh
                         let countLoaded = 0;
                         for (let i = 0; i < files.length; i++) {
                             const file = files[i];
@@ -372,7 +363,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
  
-    // Model Export / Import
     const downloadModelBtn = document.getElementById('download-model-btn');
     const uploadModelBtn = document.getElementById('upload-model-btn');
     const modelUploadInput = document.getElementById('model-upload-input');
@@ -397,7 +387,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (file && window.localTrainer) {
                 window.localTrainer.uploadModel(file);
             }
-            e.target.value = ''; // Reset input
+            e.target.value = '';
         });
     }
  

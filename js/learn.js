@@ -1,11 +1,3 @@
-// learn.js — Học & Chơi: Quiz và mini game giáo dục môi trường, nội dung do AI tạo mới mỗi lần.
-//
-//  - Quiz AI .............. 5 câu trắc nghiệm, đạt >= 70% thì nhận EXP
-//  - Phân loại nhanh ...... đưa vật vào đúng 1 trong 4 thùng rác, có đồng hồ đếm ngược
-//  - Ghép cặp xanh ........ ghép vật/khái niệm với nhóm/cách xử lý/tác động tương ứng
-//
-// EXP cộng qua ecoState.addLearnExp (có hạn mức mỗi ngày). Nếu AI chưa dùng được (không có key, hết hạn mức,
-// mất mạng) thì dùng bộ câu hỏi có sẵn để tính năng vẫn chạy.
 (() => {
     'use strict';
 
@@ -33,7 +25,6 @@
         { id: 'hard', label: 'Khó', desc: 'khó, cần suy luận hoặc số liệu cụ thể' }
     ];
 
-    // 4 thùng rác của app (khớp với nhãn trong gemini.js)
     const BINS = {
         tai_che: { label: 'Tái chế', icon: 'fa-recycle', color: '#27C860' },
         huu_co: { label: 'Hữu cơ', icon: 'fa-leaf', color: '#F59E0B' },
@@ -41,7 +32,6 @@
         vo_co: { label: 'Vô cơ', icon: 'fa-trash', color: '#64748B' }
     };
 
-    // ---------- Bộ nội dung có sẵn (dự phòng khi AI chưa dùng được) ----------
     const FALLBACK = {
         quiz: [
             { question: 'Pin cũ thuộc nhóm rác nào?', options: ['Rác nguy hại', 'Rác hữu cơ', 'Rác tái chế thông thường', 'Rác vô cơ'], correctIndex: 0, explanation: 'Pin chứa kim loại nặng và hóa chất có thể rò rỉ gây ô nhiễm đất, nước nên cần thu gom riêng.' },
@@ -89,7 +79,6 @@
         ]
     };
 
-    // ---------- Tiện ích ----------
     const $ = (id) => document.getElementById(id);
 
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => (
@@ -113,10 +102,9 @@
 
     const store = {
         get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bỏ qua */ } }
+        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
     };
 
-    // Nhớ các câu/vật đã gặp để lần sau yêu cầu AI tạo nội dung KHÁC
     function seenList(kind) {
         const list = store.get('eco_learn_seen_' + kind);
         return Array.isArray(list) ? list : [];
@@ -127,7 +115,6 @@
         store.set('eco_learn_seen_' + kind, list.slice(-40));
     }
 
-    // ---------- Chuẩn hóa / kiểm tra dữ liệu AI trả về (không tin tưởng đầu vào) ----------
     function normalizeQuiz(raw, wanted = CONFIG.quizCount) {
         const list = Array.isArray(raw?.questions) ? raw.questions : [];
         const out = [];
@@ -137,7 +124,6 @@
             const idx = Number(q?.correctIndex);
             if (!question || options.length !== 4 || new Set(options).size !== 4) continue;
             if (!Number.isInteger(idx) || idx < 0 || idx > 3) continue;
-            // xáo trộn đáp án để vị trí đúng không lệ thuộc AI
             const tagged = options.map((text, i) => ({ text, ok: i === idx }));
             const mixed = shuffle(tagged);
             out.push({
@@ -187,7 +173,6 @@
         return { title: clip(raw?.title, 60) || 'Ghép cặp xanh', pairs: out };
     }
 
-    // ---------- Tính EXP (thuần túy, dễ kiểm thử) ----------
     function quizReward(correct, total) {
         const pass = total > 0 && correct / total >= CONFIG.passRate;
         return { pass, exp: pass ? correct * 10 + (correct === total ? 20 : 0) : 0 };
@@ -204,7 +189,6 @@
         return { pass, exp: pass ? Math.round(pairs * 8 * accuracy) + (mistakes === 0 ? 10 : 0) : 0 };
     }
 
-    // ---------- Gọi AI tạo nội dung ----------
     const SYSTEM = 'Bạn là giáo viên giáo dục môi trường cho người Việt Nam. Chỉ trả về JSON đúng schema, nội dung tiếng Việt, ' +
         'chính xác về khoa học và phù hợp thực tế Việt Nam (rác chia 4 nhóm: tái chế, hữu cơ, nguy hại, vô cơ/rác còn lại). ' +
         'Ngắn gọn, dễ hiểu, không nội dung gây hiểu lầm.';
@@ -273,7 +257,6 @@
 
     const NORMALIZERS = { quiz: normalizeQuiz, sort: normalizeSort, match: normalizeMatch };
 
-    // Trả về { data, source: 'ai' | 'fallback', reason? }
     async function generate(kind, topic, level) {
         const ai = window.ecoAI;
         if (ai && ai.hasKey()) {
@@ -303,11 +286,10 @@
         return normalizeMatch({ title: 'Ghép cặp xanh', pairs: sample(FALLBACK.match, CONFIG.matchPairs) });
     }
 
-    // ---------- Trạng thái ----------
     const ui = { topic: TOPICS[0], level: 'medium' };
-    let runId = 0;              // tăng mỗi lần đổi màn hình để bỏ qua kết quả AI "về muộn"
+    let runId = 0;
     let timers = [];
-    let game = null;            // phiên chơi hiện tại
+    let game = null;
 
     function later(fn, ms) {
         const t = setTimeout(fn, ms);
@@ -333,7 +315,6 @@
         return ui.topic;
     }
 
-    // ---------- Màn hình: Menu ----------
     function renderHub() {
         stopTimers();
         runId++;
@@ -407,14 +388,13 @@
         return `<div class="learn-banner"><i class="fa-solid fa-circle-info"></i> ${why} — đang dùng bộ câu hỏi có sẵn.</div>`;
     }
 
-    // ---------- Khởi động một trò ----------
     async function start(kind) {
         stopTimers();
         const my = ++runId;
         renderLoading(kind);
 
         const res = await generate(kind, currentTopic(), ui.level);
-        if (my !== runId) return;                       // người dùng đã thoát / bắt đầu việc khác
+        if (my !== runId) return;
 
         if (res.source === 'ai') {
             const names = kind === 'quiz' ? res.data.questions.map((q) => q.question)
@@ -429,7 +409,6 @@
         else startMatch();
     }
 
-    // ---------- Phần thưởng + màn kết quả ----------
     function finishGame(summary) {
         stopTimers();
         const { kind, res } = game;
@@ -439,7 +418,7 @@
         if (!game.awarded) {
             game.awarded = true;
             if (calc.pass && window.ecoState) {
-                const label = kind === 'quiz' ? 'Quiz' : 'Mini game';
+                const label = kind === 'quiz' ? 'Trắc nghiệm' : 'Trò chơi nhỏ';
                 granted = window.ecoState.addLearnExp(calc.exp, {
                     name: clip(`${label}: ${res.data.title}`, 60),
                     tag: kind === 'quiz' ? 'QUIZ' : 'MINIGAME',
@@ -469,7 +448,6 @@
         `);
     }
 
-    // ---------- Quiz ----------
     function startQuiz() {
         game.i = 0;
         game.correct = 0;
@@ -554,7 +532,6 @@
         });
     }
 
-    // ---------- Mini game 1: Phân loại nhanh ----------
     function startSort() {
         game.i = 0;
         game.correct = 0;
@@ -597,7 +574,7 @@
             const left = Math.max(0, total - (Date.now() - t0));
             const bar = $('learn-timer-bar');
             if (bar) bar.style.width = `${(left / total) * 100}%`;
-            if (left <= 0) sortPick(null);               // hết giờ
+            if (left <= 0) sortPick(null);
         }, 100);
     }
 
@@ -648,7 +625,6 @@
         }, CONFIG.revealMs);
     }
 
-    // ---------- Mini game 2: Ghép cặp xanh ----------
     function startMatch() {
         const pairs = game.res.data.pairs;
         game.mistakes = 0;
@@ -739,7 +715,6 @@
         }
     }
 
-    // ---------- Sự kiện ----------
     function onClick(e) {
         const el = e.target.closest('[data-action]');
         if (!el || !root()?.contains(el)) return;
@@ -773,7 +748,6 @@
         config: CONFIG,
         TOPICS,
         BINS,
-        // phục vụ kiểm thử
         normalizeQuiz, normalizeSort, normalizeMatch,
         quizReward, sortReward, matchReward,
         buildPrompt,

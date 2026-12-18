@@ -6,16 +6,14 @@ const StateManager = {
     
     aiEngine: localStorage.getItem('eco_ai_engine') || 'yolo_gemini',
  
-    // Cài đặt giọng nói: voice.js đọc/ghi trực tiếp đối tượng này (cùng khóa localStorage)
-    // Tài khoản đang đăng nhập: { username, displayName } hoặc null (khách, dữ liệu không được lưu)
     currentUser: null,
 
     voice: {
         autoSpeak: localStorage.getItem('eco_voice_auto') === '1',
         rate: parseFloat(localStorage.getItem('eco_voice_rate')) || 0.9,
-        autoSend: localStorage.getItem('eco_voice_autosend_v2') === '1',   // mặc định TẮT: người dùng tự bấm Gửi
-        engine: localStorage.getItem('eco_voice_engine') || 'auto',      // auto | device | gemini
-        deviceVoice: localStorage.getItem('eco_voice_device') || '',     // '' = tự chọn giọng tiếng Việt tốt nhất
+        autoSend: localStorage.getItem('eco_voice_autosend_v2') === '1',
+        engine: localStorage.getItem('eco_voice_engine') || 'auto',
+        deviceVoice: localStorage.getItem('eco_voice_device') || '',
         geminiVoice: localStorage.getItem('eco_voice_gvoice') || 'Kore'
     },
  
@@ -45,7 +43,6 @@ const StateManager = {
     addPoints(amount, itemData) {
         this.points += amount;
         if (itemData) {
-            // Chỉ giữ các trường cần thiết (gọn để lưu được vào tài khoản)
             this.history.unshift({
                 name: itemData.name,
                 tag: itemData.tag,
@@ -60,11 +57,10 @@ const StateManager = {
             this.prependToHistory(itemData, amount);
             this.updateChart();
         }
-        window.ecoAuth?.persist(this);      // chế độ cũ: lưu vào trình duyệt
-        window.ecoAuth?.award(amount, itemData);   // chế độ máy chủ: xin máy chủ cộng điểm (máy chủ là nơi quyết định)
+        window.ecoAuth?.persist(this);
+        window.ecoAuth?.award(amount, itemData);
     },
 
-    // Điểm chính thức do máy chủ trả về (thay cho số cộng tạm thời trên màn hình)
     setServerPoints(points) {
         const p = Math.max(0, Math.floor(Number(points) || 0));
         if (p === this.points) return;
@@ -75,26 +71,21 @@ const StateManager = {
     updateAllUI() {
         const formatted = this.points.toLocaleString('vi-VN');
  
-        // thanh điều hướng
         const sidebarEl = document.getElementById('sidebar-points');
         if (sidebarEl) sidebarEl.innerText = `${formatted} Điểm`;
 
         const nameEl = document.getElementById('sidebar-user-name');
         if (nameEl) nameEl.textContent = this.displayName();
  
-        // Camera chip
         const camEl = document.getElementById('cam-points-value');
         if (camEl) camEl.innerText = formatted;
  
-        // hồ sơ cá nhân
         const profileEl = document.getElementById('profile-total-points');
         if (profileEl) profileEl.innerText = formatted;
  
-        // danh hiệu
         const rankEl = document.getElementById('user-rank-title');
         if (rankEl) rankEl.innerText = this.getRankTitle(this.points);
  
-        // bảng xếp hạng
         const lbEl = document.getElementById('leaderboard-user-points');
         if (lbEl) lbEl.innerHTML = `${formatted} <i class="fa-solid fa-leaf text-green"></i>`;
  
@@ -127,7 +118,6 @@ const StateManager = {
         }, 3000);
     },
  
-    // ---- Học & Chơi: EXP từ quiz / mini game (giới hạn mỗi ngày để không "cày" điểm) ----
     LEARN_DAILY_CAP: 300,
 
     isLearnTag(tag) {
@@ -139,9 +129,9 @@ const StateManager = {
     },
 
     learnToday() {
-        const day = new Date().toLocaleDateString('en-CA');           // YYYY-MM-DD theo giờ địa phương
+        const day = new Date().toLocaleDateString('en-CA');
         let rec = null;
-        try { rec = JSON.parse(localStorage.getItem(this.learnKey())); } catch (e) { /* bỏ qua */ }
+        try { rec = JSON.parse(localStorage.getItem(this.learnKey())); } catch (e) { }
         if (!rec || rec.date !== day) rec = { date: day, earned: 0 };
         return rec;
     },
@@ -150,22 +140,20 @@ const StateManager = {
         return Math.max(0, this.LEARN_DAILY_CAP - this.learnToday().earned);
     },
 
-    // Cộng EXP học tập, tối đa bằng hạn mức còn lại trong ngày. Trả về số EXP thực sự được cộng.
     addLearnExp(amount, itemData) {
         const grant = Math.min(Math.max(0, Math.floor(Number(amount) || 0)), this.learnQuota());
         if (grant <= 0) return 0;
         const rec = this.learnToday();
         rec.earned += grant;
-        try { localStorage.setItem(this.learnKey(), JSON.stringify(rec)); } catch (e) { /* bỏ qua */ }
+        try { localStorage.setItem(this.learnKey(), JSON.stringify(rec)); } catch (e) { }
         this.addPoints(grant, itemData);
         return grant;
     },
 
     displayName() {
-        return this.currentUser?.displayName || 'Guest';
+        return this.currentUser?.displayName || 'Khách';
     },
 
-    // Nạp dữ liệu của một tài khoản (điểm + lịch sử) vào giao diện
     loadAccount(acc) {
         this.currentUser = { username: acc.username, displayName: acc.displayName || acc.username };
         this.points = Number(acc.points) || 0;
@@ -173,7 +161,7 @@ const StateManager = {
         this.renderHistory();
         this.updateAllUI();
         this.updateChart();
-        this.loadLeaderboard();     // biết "bạn là ai" để đánh dấu đúng dòng của mình
+        this.loadLeaderboard();
     },
 
     escapeHtml(str) {
@@ -297,7 +285,6 @@ const StateManager = {
  
         let counts = { 'Tái chế': 0, 'Hữu cơ': 0, 'Nguy hiểm': 0, 'Vô cơ': 0 };
  
-        // Quiz / mini game không tính vào thống kê loại rác
         const scanned = this.history.filter(i => !this.isLearnTag(i.tag));
         for (const item of scanned) {
             if (item.tag === 'RÁC TÁI CHẾ') counts['Tái chế']++;
@@ -311,7 +298,7 @@ const StateManager = {
  
         this.pieChartInstance.data.datasets[0].data = hasData ? dataArr : [1];
         if (!hasData) {
-            this.pieChartInstance.data.datasets[0].backgroundColor = ['#E2E4E9']; // grey
+            this.pieChartInstance.data.datasets[0].backgroundColor = ['#E2E4E9'];
             this.pieChartInstance.data.labels = ['Chưa có dữ liệu'];
             this.pieChartInstance.options.plugins.legend.display = false;
         } else {
@@ -325,9 +312,6 @@ const StateManager = {
         this.barChartInstance.update();
     },
  
-    // ---- Leaderboard (người dùng thật) ----
-    // Nguồn dữ liệu: máy chủ (/api/leaderboard, các tài khoản đã đăng ký ở mọi thiết bị).
-    // Nếu không gọi được máy chủ: dùng các tài khoản thật có trong trình duyệt này.
     lbUsers: [],
     lbMe: null,
     lbSource: 'none',
@@ -338,7 +322,6 @@ const StateManager = {
         const auth = window.ecoAuth;
 
         try {
-            // cookie phiên (cùng nguồn) cho máy chủ biết "bạn là ai" để đánh dấu dòng của bạn và tính hạng thật
             const res = await fetch('/api/leaderboard', { cache: 'no-store', credentials: 'same-origin' });
             if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) throw new Error('HTTP ' + res.status);
             const data = await res.json();
@@ -360,12 +343,10 @@ const StateManager = {
         const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const signedIn = !!this.currentUser;
 
-        // Đánh dấu "Bạn" và dùng điểm hiện tại của bạn (mới hơn dữ liệu máy chủ)
         let users = (this.lbUsers || []).map((u) => {
             const isCurrent = signedIn && (u.isCurrent || u.isMe);
             return isCurrent ? { ...u, points: this.points, isCurrent: true } : { ...u };
         });
-        // Bạn chưa có trong danh sách (hạng ngoài top, hoặc chưa kịp đồng bộ) -> thêm vào để vẫn thấy hạng của mình
         if (signedIn && !users.some((u) => u.isCurrent)) {
             if (this.lbSource === 'local') users.push({ id: 'me', name: this.displayName(), points: this.points, isCurrent: true });
             else if (this.lbMe) users.push({ id: this.lbMe.id, name: this.lbMe.name, points: this.points, isCurrent: true });
@@ -432,7 +413,6 @@ const StateManager = {
         const rankText = document.getElementById('current-rank-text');
         if (banner && rankText) {
             const idx = sorted.findIndex((u) => u.isCurrent);
-            // Khách (chưa đăng nhập) không nằm trong bảng xếp hạng
             rankText.innerText = !signedIn ? '—'
                 : (this.lbMe && this.lbMe.rank && sorted.length >= 50 && idx >= 49) ? `#${this.lbMe.rank}`
                     : `#${idx + 1}`;
@@ -444,8 +424,6 @@ window.ecoState = StateManager;
  
 document.addEventListener('DOMContentLoaded', () => StateManager.init());
 
-// Điểm "độ thân thiện môi trường" CỐ ĐỊNH theo nhóm rác: cùng một nhóm luôn ra cùng một tỉ lệ %
-// (ở cả chế độ chụp lẫn Greeny Live), không còn để AI tự đoán mỗi lần một số khác nhau.
 window.ecoScore = (() => {
     const BY_TAG = { 'RÁC TÁI CHẾ': 85, 'RÁC HỮU CƠ': 70, 'RÁC NGUY HIỂM': 15, 'RÁC VÔ CƠ': 50 };
     const BY_GROUP = { tai_che: 85, huu_co: 70, nguy_hiem: 15, vo_co: 50 };

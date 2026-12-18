@@ -1,31 +1,18 @@
-// live.js — Greeny Live: nhận diện NHIỀU vật thể theo thời gian thực + trò chuyện bằng giọng nói rảnh tay.
-//
-//   camera -> YOLO (ONNX, chạy trên máy) -> theo dõi vật thể ổn định -> khung + nhãn + nhóm rác gợi ý
-//   micro  -> nhận dạng tiếng Việt -> Gemini (kèm danh sách vật thể + khung hình hiện tại) -> đọc to câu trả lời
-//
-// VOICE CHAT REALTIME là chức năng RIÊNG, độc lập với "giọng nói -> chữ" ở ô chat (js/stt.js):
-// module này tự có bộ nhận dạng giọng nói (listenOnce bên dưới); chỉ dùng ecoVoice để ĐỌC câu trả lời.
-//
-// Đây là chuỗi "gần realtime" (phát hiện ~3-8 khung/giây tùy máy; hội thoại theo lượt nói), không dùng Gemini Live WebSocket.
-// Khung hình chỉ được gửi cho Gemini khi bạn hỏi (và có thể tắt bằng nút con mắt), không gửi liên tục.
 (() => {
     'use strict';
 
-    const TARGET_FRAME_MS = 120;        // nhịp vòng lặp phát hiện (nhanh hơn nếu máy kịp)
-    const WORK_MAX = 640;               // cạnh dài tối đa của ảnh đưa vào YOLO
-    const SEND_MAX = 512;               // cạnh dài tối đa của ảnh gửi Gemini (nhỏ hơn -> tải lên nhanh trên 4G, Gemini vẫn nhìn rõ)
+    const TARGET_FRAME_MS = 120;
+    const WORK_MAX = 640;
+    const SEND_MAX = 512;
     const SEND_QUALITY = 0.55;
     const MAX_TRACKS = 12;
-    // minHits/showConf: chỉ hiện vật đã thấy ổn định qua >=3 khung và đủ chắc chắn -> bớt nhận sai thoáng qua.
-    // voteDecay: nhãn của mỗi vật được "bỏ phiếu" theo thời gian, nhãn mới phải vượt trội mới đổi (tránh nhảy chai <-> cốc).
     const TRACK = { minHits: 3, maxAgeMs: 900, alpha: 0.4, matchIou: 0.3, crossIou: 0.5, showConf: 0.5, voteDecay: 0.75, switchRatio: 1.3 };
-    const MIN_DET_CONF = 0.45;          // bỏ phát hiện yếu ngay từ đầu
-    const MIN_AREA = 0.012;             // bỏ khung quá nhỏ (nhiễu), tính theo tỉ lệ diện tích khung hình
-    const MAX_AREA = 0.9;               // bỏ khung phủ gần hết khung hình (thường là nền)
-    const ASK_DEADLINE_MS = 18000;      // chờ Gemini tối đa ~18 giây rồi trả lời dự phòng
-    const MAX_SILENT_LISTENS = 4;       // im lặng 4 lượt liên tiếp thì tắt chế độ nghe để khỏi kêu bíp mãi
+    const MIN_DET_CONF = 0.45;
+    const MIN_AREA = 0.012;
+    const MAX_AREA = 0.9;
+    const ASK_DEADLINE_MS = 18000;
+    const MAX_SILENT_LISTENS = 4;
 
-    // Các lớp COCO không phải rác/đồ dùng cần phân loại (đồ nội thất, biển báo...) -> bỏ để khỏi gán nhầm "nhóm rác".
     const LIVE_IGNORE = new Set([
         'bicycle', 'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'skis', 'snowboard',
         'kite', 'baseball bat', 'baseball glove', 'chair', 'couch', 'bed', 'dining table', 'toilet', 'sink',
@@ -39,10 +26,8 @@
         return area >= MIN_AREA && area <= MAX_AREA;
     }
 
-    // Tỉ lệ % hiển thị = điểm cố định theo nhóm rác, dùng CHUNG với chế độ chụp ảnh.
     const scoreOf = (group) => (window.ecoScore ? window.ecoScore.forGroup(group) : 50);
 
-    // ---------- Nhóm rác gợi ý nhanh cho các lớp COCO (Gemini sẽ giải thích chi tiết khi được hỏi) ----------
     const GROUPS = {
         tai_che: { label: 'tái chế', color: '#27C860' },
         huu_co: { label: 'hữu cơ', color: '#F59E0B' },
@@ -58,15 +43,12 @@
         laptop: 'nguy_hiem', 'cell phone': 'nguy_hiem', keyboard: 'nguy_hiem', mouse: 'nguy_hiem',
         remote: 'nguy_hiem', tv: 'nguy_hiem', microwave: 'nguy_hiem', oven: 'nguy_hiem',
         toaster: 'nguy_hiem', 'hair drier': 'nguy_hiem', clock: 'nguy_hiem',
-        // Mô hình rác riêng (8 nhóm chất liệu)
         cardboard: 'tai_che', paper: 'tai_che', glass: 'tai_che', metal: 'tai_che', plastic: 'tai_che',
         organic: 'huu_co', 'e-waste': 'nguy_hiem', medical: 'nguy_hiem'
     };
 
-    // Mô hình rác chỉ biết CHẤT LIỆU và đoán chất liệu còn lẫn (kính <-> nhựa...): khi chưa đủ chắc chỉ nói tên nhóm thùng rác.
     const MATERIAL_NAME_MIN_CONF = 0.6;
     const isWasteModel = () => window.yoloDetector?.profileId === 'waste';
-    // Lớp nhì luôn xuất hiện và điểm bầu của 2 lớp sát nhau (hoặc độ chênh YOLO nhỏ) -> đang phân vân giữa 2 chất liệu.
     function runnerUp(t) {
         const ks = Object.keys(t.votes).sort((a, b) => t.votes[b].score - t.votes[a].score);
         return ks.length > 1 ? t.votes[ks[1]] : null;
@@ -82,7 +64,6 @@
         if (isWasteModel() && (t.conf < MATERIAL_NAME_MIN_CONF || isAmbiguous(t))) return `Vật ${GROUPS[t.group].label}`;
         return t.classVi;
     }
-    // Mức chữ thay cho số %: chắc chắn / tương đối / chưa chắc (tính từ độ tin cậy + độ chênh của YOLO).
     function liveLevel(t) {
         const T = window.ecoTrust;
         if (!T) return { level: 2, word: 'tương đối' };
@@ -91,12 +72,10 @@
         return { level, word: T.LIVE_WORD[level] };
     }
 
-    // Ngưỡng phụ thuộc mô hình: mô hình rác cho điểm tin cậy thấp hơn mô hình COCO.
     function tuneForModel(avgInferMs) {
         const waste = isWasteModel();
         TRACK.showConf = waste ? 0.4 : 0.5;
         S.minDetConf = waste ? 0.35 : 0.45;
-        // Mô hình nặng chạy chậm (vài giây/khung): giữ vật lâu hơn và chỉ cần thấy 2 lần là hiện.
         const slow = avgInferMs > 700;
         TRACK.minHits = slow ? 2 : 3;
         TRACK.maxAgeMs = Math.max(900, Math.round(avgInferMs * 2.6));
@@ -107,7 +86,6 @@
     const $ = (id) => document.getElementById(id);
     const clip = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-    // ---------- Theo dõi vật thể (thuần túy, dễ kiểm thử) ----------
     let nextTrackId = 0;
 
     function iou(a, b) {
@@ -120,7 +98,6 @@
         return union > 0 ? inter / union : 0;
     }
 
-    // Cập nhật phiếu bầu nhãn của một vật; chỉ đổi nhãn hiển thị khi nhãn mới vượt trội rõ rệt.
     function castVote(t, d, opts) {
         for (const k of Object.keys(t.votes)) t.votes[k].score *= opts.voteDecay;
         const v = t.votes[d.class] || (t.votes[d.class] = { score: 0, conf: d.confidence, classVi: d.classVi || d.class });
@@ -137,7 +114,6 @@
         t.conf = t.votes[t.class].conf;
     }
 
-    // Ghép phát hiện mới vào các track cũ (IoU cao) để khung không nhấp nháy và nhãn ổn định.
     function updateTracks(tracks, dets, now, opts = TRACK) {
         tracks.forEach((t) => { t._matched = false; });
 
@@ -161,8 +137,8 @@
                 };
                 best.hits++;
                 best.lastSeen = now;
-                best.margin = (best.margin ?? 1) * (1 - a) + (d.margin ?? 1) * a;       // độ chênh giữa lớp nhất và lớp nhì của YOLO
-                if (d.alt) best.altHits = (best.altHits || 0) + 1;                      // số khung có lớp nhì gần bằng lớp nhất
+                best.margin = (best.margin ?? 1) * (1 - a) + (d.margin ?? 1) * a;
+                if (d.alt) best.altHits = (best.altHits || 0) + 1;
                 castVote(best, d, opts);
             } else {
                 tracks.push({
@@ -192,7 +168,6 @@
         return cx < 0.33 ? 'bên trái' : cx > 0.66 ? 'bên phải' : 'ở giữa';
     }
 
-    // Tóm tắt cho Gemini: mỗi dòng một vật.
     function summarize(tracks) {
         const list = visibleTracks(tracks);
         if (!list.length) return 'Máy chưa phát hiện được vật thể nào (hãy dựa vào ảnh nếu có).';
@@ -202,7 +177,6 @@
         }).join('\n');
     }
 
-    // Đổi khung tương đối (0..1 trên khung hình video) sang tọa độ hiển thị với object-fit: cover.
     function mapBox(box, vw, vh, cw, ch) {
         const scale = Math.max(cw / vw, ch / vh);
         const ox = (cw - vw * scale) / 2;
@@ -210,15 +184,14 @@
         return { x: ox + box.x * vw * scale, y: oy + box.y * vh * scale, w: box.width * vw * scale, h: box.height * vh * scale };
     }
 
-    // ---------- Trạng thái ----------
     const S = {
         running: false,
-        voice: false,                 // chế độ trò chuyện rảnh tay
-        state: 'idle',                // idle | listening | thinking | speaking
+        voice: false,
+        state: 'idle',
         stream: null,
         facing: 'environment',
         tracks: [],
-        history: [],                  // các lượt hội thoại (chỉ văn bản) gửi kèm cho Gemini
+        history: [],
         sendFrame: true,
         speakReplies: true,
         detectorReady: false,
@@ -226,17 +199,16 @@
         rec: null,
         askId: 0,
         work: null,
-        selectedClass: null,          // lớp vật thể đang được chọn xem chi tiết
-        avgInferMs: 0,                // thời gian nhận diện trung bình mỗi khung (ms), để chỉnh bộ theo dõi
+        selectedClass: null,
+        avgInferMs: 0,
         minDetConf: MIN_DET_CONF,
-        chipSig: '',                  // chữ ký danh sách nhãn (chỉ dựng lại khi thay đổi, để chạm không bị mất)
-        fails: 0,                     // số lần liên tiếp Gemini không trả lời được
-        silent: 0,                    // số lượt nghe liên tiếp không có tiếng nói
-        heard: false,                 // đã nhận được ít nhất một câu nói (để phân biệt "mất quyền micro" với "iOS đòi chạm lại")
-        speakTimer: null              // chốt chặn khi giọng đọc không báo "xong" (hay gặp trên điện thoại)
+        chipSig: '',
+        fails: 0,
+        silent: 0,
+        heard: false,
+        speakTimer: null
     };
 
-    // ---------- Giao diện ----------
     const STATE_LABEL = {
         idle: 'Trò chuyện',
         listening: 'Đang nghe…',
@@ -390,7 +362,6 @@
         });
     }
 
-    // ---------- Khung hình ----------
     function drawToWork(video) {
         const vw = video.videoWidth;
         const vh = video.videoHeight;
@@ -424,7 +395,6 @@
         }
     }
 
-    // ---------- Vòng lặp phát hiện ----------
     async function loop() {
         if (!S.running) return;
         const t0 = performance.now();
@@ -449,8 +419,6 @@
         }
         if (!S.running) return;
         const dt = performance.now() - t0;
-        // Nhận diện chạy trên luồng chính: nếu mỗi khung tốn nhiều thời gian, nghỉ tương ứng để trình duyệt kịp
-        // xử lý micro, mạng, giọng đọc và cảm ứng. Khi đang hỏi đáp (nghe/nghĩ/nói) nghỉ nhiều hơn để ưu tiên phản hồi.
         const busy = S.state !== 'idle';
         const breathe = S.avgInferMs > 250 ? S.avgInferMs * (busy ? 1.2 : 0.35) : 0;
         const wait = Math.max(busy ? 120 : 30, TARGET_FRAME_MS - dt, breathe);
@@ -492,7 +460,6 @@
         const ok = await openCamera();
         if (!ok) { setStatus('Chưa có camera'); }
 
-        // nạp mô hình nhận diện (nếu lỗi vẫn trò chuyện được, Greeny nhìn khung hình)
         const yolo = window.yoloDetector;
         if (yolo) {
             setStatus('Đang tải mô hình nhận diện…');
@@ -514,7 +481,7 @@
         clearTimeout(S.loopTimer);
         clearTimeout(S.speakTimer);
         S.fails = 0; S.silent = 0; S.heard = false;
-        if (S.rec) { try { S.rec.abort(); } catch (e) { /* bỏ qua */ } S.rec = null; }
+        if (S.rec) { try { S.rec.abort(); } catch (e) { } S.rec = null; }
         window.ecoVoice?.stop();
         if (S.stream) { S.stream.getTracks().forEach((t) => t.stop()); S.stream = null; }
         const video = $('live-video');
@@ -538,7 +505,6 @@
         await openCamera();
     }
 
-    // ---------- Chip "Kiểm chứng": chạy câu hỏi gần nhất qua Gemini có tra cứu Google và hiện nguồn ----------
     function showVerify(on) {
         $('live-verify-btn')?.classList.toggle('hidden', !on);
         if (!on) $('live-verify-box')?.classList.add('hidden');
@@ -574,7 +540,6 @@
         }
     }
 
-    // ---------- Hội thoại với Greeny ----------
     function buildSystem() {
         return 'Bạn là Greeny — trợ lý môi trường của ứng dụng ViEcoLens — đang trò chuyện bằng GIỌNG NÓI với người dùng qua camera trực tiếp. ' +
             'Trả lời bằng tiếng Việt, tự nhiên như đang nói chuyện, tối đa 3 câu ngắn, KHÔNG dùng markdown, emoji hay gạch đầu dòng. ' +
@@ -585,7 +550,6 @@
             'Vật thể đang thấy:\n' + summarize(S.tracks);
     }
 
-    // Trả lời dự phòng bằng dữ liệu nhận diện trên máy khi Gemini không phản hồi (mạng yếu, quá tải...).
     function localAnswer() {
         const list = visibleTracks(S.tracks);
         if (!list.length) return 'Mình chưa nhìn thấy vật nào rõ ràng. Bạn đưa camera lại gần vật cần xem nhé.';
@@ -594,13 +558,11 @@
         return `Mình đang thấy ${names}. ${first.classVi}: ${GROUP_TIP[first.group]}`;
     }
 
-    // Hiện chữ + đọc to câu trả lời, rồi chuyển sang lượt kế tiếp.
     function deliver(my, reply, ok) {
         setBot(clip(reply.replace(/[*_`#>]+/g, ' '), 600));
         clearTimeout(S.speakTimer);
         if (S.speakReplies && window.ecoVoice) {
             setState('speaking');
-            // Điện thoại đôi khi không bắn sự kiện "đọc xong" -> tự chuyển lượt sau thời gian hợp lý.
             const ms = Math.min(60000, 8000 + reply.length * 130);
             S.speakTimer = setTimeout(() => {
                 if (my !== S.askId || !S.running || S.state !== 'speaking') return;
@@ -611,7 +573,7 @@
                 window.ecoVoice.speak(reply, 'live-screen', {
                     onDone: () => { clearTimeout(S.speakTimer); afterReply(my, ok); }
                 });
-            } catch (err) {                                          // lỗi giọng đọc không được làm treo lượt hội thoại
+            } catch (err) {
                 console.warn('[Live] đọc to lỗi:', err);
                 clearTimeout(S.speakTimer);
                 afterReply(my, ok);
@@ -643,7 +605,6 @@
         }
 
         try {
-            // Có hạn chót cứng: dù mạng điện thoại chậm, vài chục giây sau vẫn có câu trả lời (không treo ở "Đang nghĩ…").
             const reply = await Promise.race([
                 ai.chat({
                     system: buildSystem(),
@@ -655,7 +616,7 @@
                 }),
                 new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'timeout' })), ASK_DEADLINE_MS + 4000))
             ]);
-            if (my !== S.askId || !S.running) return;               // đã bị ngắt hoặc thoát màn hình
+            if (my !== S.askId || !S.running) return;
 
             S.fails = 0;
             showVerify(true);
@@ -666,23 +627,21 @@
             if (my !== S.askId || !S.running) return;
             console.warn('[Live] Gemini lỗi:', e);
 
-            if (e.code === 'nokey' || e.code === 'badkey') {         // lỗi cấu hình: không thể tự khỏi -> dừng hẳn
+            if (e.code === 'nokey' || e.code === 'badkey') {
                 setBot(e.code === 'nokey' ? 'Chưa có API Key Gemini để trò chuyện.' : 'API Key Gemini không hợp lệ.');
                 S.voice = false;
                 setState('idle');
                 return;
             }
 
-            // Lỗi tạm thời (quá tải, mạng chậm...): vẫn trả lời bằng dữ liệu trên máy để người dùng không bị im lặng.
             S.fails++;
             const why = e.code === 'quota' ? 'Greeny đang hết hạn mức AI nên mình trả lời nhanh bằng dữ liệu trên máy. '
                 : 'Greeny đang bận nên mình trả lời nhanh bằng dữ liệu trên máy. ';
-            if (S.fails >= 3) S.voice = false;                       // lỗi liên tục thì thôi chế độ rảnh tay để không lặp vô hạn
+            if (S.fails >= 3) S.voice = false;
             deliver(my, why + localAnswer(), S.fails < 3);
         }
     }
 
-    // Sau khi Greeny trả lời xong: rảnh tay thì nghe tiếp, không thì về trạng thái chờ.
     function afterReply(id, ok) {
         if (id !== S.askId || !S.running) return;
         clearTimeout(S.speakTimer);
@@ -690,8 +649,6 @@
         else setState('idle');
     }
 
-    // Nghe MỘT câu bằng SpeechRecognition riêng của Greeny Live (không dùng chung với ô chat).
-    // Trả về { stop(), abort() } hoặc null nếu không bắt đầu được.
     function listenOnce({ onInterim, onFinal, onEnd, onError } = {}) {
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) { if (onError) onError({ error: 'unsupported' }); if (onEnd) onEnd(); return null; }
@@ -703,13 +660,13 @@
 
         let transcript = '';
         let aborted = false;
-        let delivered = false;         // chỉ gửi câu hỏi đi MỘT lần
+        let delivered = false;
         let ended = false;
-        let silenceTimer = null;       // hết nói một lúc -> tự chốt câu (Android/iOS hay không bắn isFinal/onend đúng lúc)
-        let hardTimer = null;          // chốt chặn cứng: không bao giờ treo ở trạng thái nghe
+        let silenceTimer = null;
+        let hardTimer = null;
 
         const clearTimers = () => { clearTimeout(silenceTimer); clearTimeout(hardTimer); };
-        const stopRec = () => { try { rec.stop(); } catch (e) { /* bỏ qua */ } };
+        const stopRec = () => { try { rec.stop(); } catch (e) { } };
         const deliver = () => {
             if (delivered || aborted || !transcript) return;
             delivered = true;
@@ -745,7 +702,7 @@
         hardTimer = setTimeout(() => { stopRec(); setTimeout(finish, 1500); }, 15000);
         return {
             stop() { stopRec(); },
-            abort() { aborted = true; clearTimers(); try { rec.abort(); } catch (e) { /* bỏ qua */ } }
+            abort() { aborted = true; clearTimers(); try { rec.abort(); } catch (e) { } }
         };
     }
 
@@ -764,7 +721,6 @@
                     setBot('Trình duyệt chưa hỗ trợ nhận dạng giọng nói. Hãy dùng Chrome/Edge hoặc gõ câu hỏi bên dưới.');
                 } else if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
                     S.voice = false;
-                    // Safari trên iPhone chỉ cho bật mic khi người dùng chạm -> sau câu trả lời cần chạm micro lại.
                     setBot(S.heard ? 'Chạm vào micro để nói tiếp nhé.' : 'Chưa cấp quyền micro cho trang này (hoặc trình duyệt không cho nhận giọng nói). Bạn có thể gõ câu hỏi bên dưới.');
                 } else if (e.error === 'audio-capture') {
                     S.voice = false;
@@ -777,7 +733,6 @@
             onEnd: () => {
                 if (S.rec === handle) S.rec = null;
                 if (S.voice && S.running && S.state === 'listening') {
-                    // im lặng / chưa nói gì -> nghe tiếp, nhưng quá nhiều lượt im lặng thì tạm dừng (đỡ bíp liên tục trên Android)
                     if (++S.silent >= MAX_SILENT_LISTENS) {
                         S.voice = false;
                         S.silent = 0;
@@ -796,14 +751,14 @@
         S.voice = false;
         S.askId++;
         clearTimeout(S.speakTimer);
-        if (S.rec) { try { S.rec.abort(); } catch (e) { /* bỏ qua */ } S.rec = null; }
+        if (S.rec) { try { S.rec.abort(); } catch (e) { } S.rec = null; }
         window.ecoVoice?.stop();
         setState('idle');
     }
 
     function onMic() {
         if (!S.running) return;
-        try { window.ecoVoice && window.ecoVoice.unlock && window.ecoVoice.unlock(); } catch (e) { /* bỏ qua */ }
+        try { window.ecoVoice && window.ecoVoice.unlock && window.ecoVoice.unlock(); } catch (e) { }
         if (!S.voice) {
             S.voice = true;
             S.silent = 0;
@@ -812,17 +767,16 @@
             beginListening();
             return;
         }
-        if (S.state === 'speaking') {                               // ngắt lời Greeny, chuyển sang nghe
+        if (S.state === 'speaking') {
             S.askId++;
             clearTimeout(S.speakTimer);
             window.ecoVoice?.stop();
             beginListening();
             return;
         }
-        stopVoiceMode();                                            // đang nghe / nghĩ -> thoát chế độ rảnh tay
+        stopVoiceMode();
     }
 
-    // ---------- Khởi tạo ----------
     function init() {
         if (!$('live-screen') || $('live-screen').dataset.bound) return;
         $('live-screen').dataset.bound = '1';
@@ -837,7 +791,7 @@
             const t = visibleTracks(S.tracks).find((x) => x.class === S.selectedClass);
             if (!t) return;
             window.ecoVoice?.stop();
-            if (S.rec) { try { S.rec.abort(); } catch (err) { /* bỏ qua */ } S.rec = null; }
+            if (S.rec) { try { S.rec.abort(); } catch (err) { } S.rec = null; }
             ask(`Cho mình biết ${t.classVi} này là loại rác nào và nên xử lý thế nào?`);
         });
         $('live-mic-btn')?.addEventListener('click', onMic);
@@ -861,7 +815,7 @@
             if (!text) return;
             input.value = '';
             window.ecoVoice?.stop();
-            if (S.rec) { try { S.rec.abort(); } catch (err) { /* bỏ qua */ } S.rec = null; }
+            if (S.rec) { try { S.rec.abort(); } catch (err) { } S.rec = null; }
             ask(text);
         });
 
@@ -873,7 +827,6 @@
 
     window.ecoLive = {
         start, stop, ask, flip,
-        // phục vụ kiểm thử
         updateTracks, visibleTracks, summarize, mapBox, groupOf, iou, positionOf, renderChips, selectClass,
         _state: S
     };

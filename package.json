@@ -2,8 +2,16 @@
   "name": "viecolens",
   "version": "1.0.0",
   "private": true,
-  "description": "ViEcoLens - phân loại rác bằng ảnh. Thư viện này được Netlify cài khi build để hàm /api (netlify/functions/api) chạy được.",
+  "description": "ViEcoLens - phân loại rác bằng ảnh.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
   "dependencies": {
     "@netlify/blobs": "^11.1.9"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "javascript-obfuscator": "^4.1.1",
+    "terser": "^5.36.0"
   }
 }

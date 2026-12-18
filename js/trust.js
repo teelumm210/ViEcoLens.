@@ -1,15 +1,8 @@
-/**
- * ViEcoLens - trust.js  ->  window.ecoTrust
- * Độ tin cậy hiển thị theo MỨC (không hiện số %), phân tích kết quả Grounding (nguồn internet)
- * và các hàm dựng giao diện bằng DOM (textContent) -> không chèn HTML từ AI/web vào trang.
- * Nạp trước gemini.js và live.js. Phần tính toán là hàm thuần nên chạy được cả bằng Node để kiểm thử.
- */
 (() => {
     'use strict';
 
     const root = typeof window !== 'undefined' ? window : globalThis;
 
-    // ---------------------------------------------------------------- Cấu hình
     const TAG2GROUP = { 'RÁC TÁI CHẾ': 'tai_che', 'RÁC HỮU CƠ': 'huu_co', 'RÁC NGUY HIỂM': 'nguy_hiem', 'RÁC VÔ CƠ': 'vo_co' };
     const MATERIAL2GROUP = {
         cardboard: 'tai_che', paper: 'tai_che', glass: 'tai_che', metal: 'tai_che', plastic: 'tai_che',
@@ -19,11 +12,9 @@
     const SHORT = { 4: 'chắc', 3: 'chắc', 2: 'kiểm tra', 1: 'kiểm tra' };
     const LIVE_WORD = { 3: 'chắc chắn', 2: 'tương đối', 1: 'chưa chắc' };
 
-    // Chỉ là NHÃN hiển thị "Nguồn chính thống", không phải bộ lọc dữ liệu. Chỉnh danh sách tại đây.
     const OFFICIAL_SUFFIX = ['.gov.vn', '.gov', '.edu.vn', '.edu'];
     const OFFICIAL_HOSTS = ['who.int', 'unep.org', 'un.org', 'europa.eu'];
 
-    // ---------------------------------------------------------------- Đánh giá độ chắc chắn
     function assess(s) {
         s = s || {};
         let pts = 50;
@@ -33,8 +24,6 @@
         if (cert === 'cao') pts += 20;
         else if (cert === 'thap') { pts -= 25; cap = Math.min(cap, 2); reasons.push('ai_unsure'); }
 
-        // Chỉ đối chiếu với YOLO khi lớp của nó là CHẤT LIỆU (mô hình rác 8 lớp). Mô hình COCO dự phòng
-        // (bottle, cup...) không cùng từ vựng nên không so khớp để khỏi trừ điểm oan.
         if (s.yoloClass && MATERIAL2GROUP[s.yoloClass]) {
             const gGem = TAG2GROUP[s.tag] || null;
             const gYolo = MATERIAL2GROUP[s.yoloClass];
@@ -49,14 +38,12 @@
         if (s.confusableWith && s.confusableWith.length) { pts -= 10; cap = Math.min(cap, 3); reasons.push('confusable'); }
 
         let level = pts >= 80 ? 4 : pts >= 60 ? 3 : pts >= 40 ? 2 : 1;
-        // Chỉ nhầm lẫn trong cùng nhóm (kính <-> nhựa...) thì tối thiểu "Nên kiểm tra lại", chưa tới "Chưa chắc".
         const hard = reasons.includes('group_mismatch') || reasons.includes('ai_unsure');
         if (!hard) level = Math.max(level, 2);
         level = Math.min(level, cap);
         return { level, label: BANDS[level], reasons };
     }
 
-    // Chế độ Live: chỉ có tín hiệu từ YOLO (không có Gemini) -> 3 mức chữ.
     function assessLive(t) {
         let pts = 50;
         const conf = t && t.conf != null ? t.conf : 0;
@@ -78,7 +65,6 @@
         return out.slice(0, 2).join(' ');
     }
 
-    // ---------------------------------------------------------------- Nguồn / Grounding
     function hostOf(uri) {
         try { return new URL(uri).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
     }
@@ -90,7 +76,6 @@
         return OFFICIAL_HOSTS.some((d) => h === d || h.endsWith('.' + d));
     }
 
-    // Chèn nhãn [n] vào chuỗi theo vị trí BYTE UTF-8 (cách Gemini đánh chỉ số) -> tiếng Việt có dấu vẫn đúng chỗ.
     function insertAtBytes(text, marks) {
         const enc = new TextEncoder();
         const dec = new TextDecoder('utf-8');
@@ -101,7 +86,7 @@
         let last = 0;
         [...byPos.keys()].sort((a, b) => a - b).forEach((p0) => {
             let pos = Math.min(Math.max(p0, 0), bytes.length);
-            while (pos < bytes.length && (bytes[pos] & 0xC0) === 0x80) pos++;   // không cắt giữa ký tự
+            while (pos < bytes.length && (bytes[pos] & 0xC0) === 0x80) pos++;
             if (pos < last) pos = last;
             out += dec.decode(bytes.subarray(last, pos)) + byPos.get(p0);
             last = pos;
@@ -109,16 +94,11 @@
         return out + dec.decode(bytes.subarray(last));
     }
 
-    /**
-     * candidate = data.candidates[0] của generateContent.
-     * -> { text (có [n]), plain (không [n]), grounded, sources:[{title,uri,official}], queries, searchHtml }
-     */
     function parseGrounding(cand) {
         const parts = (cand && cand.content && cand.content.parts) || [];
         const gm = (cand && cand.groundingMetadata) || {};
         const chunks = gm.groundingChunks || [];
 
-        // Nguồn: khử trùng lặp theo title (thường là tên miền); chỉ nhận https
         const sources = [];
         const byTitle = new Map();
         const chunkToSrc = new Map();
@@ -140,7 +120,6 @@
         const firstText = texts.findIndex((t) => t != null);
         const plain = texts.filter((t) => t != null).join('');
 
-        // Chèn trích dẫn trong câu. Bất kỳ lỗi nào ở bước này chỉ làm mất nhãn [n], không được làm hỏng câu trả lời.
         let cited = plain;
         try {
             const marksByPart = new Map();
@@ -154,7 +133,6 @@
                 if (t == null) return;
                 const nums = [...new Set((sp.groundingChunkIndices || []).map((i) => chunkToSrc.get(i)).filter(Boolean))].sort((a, b) => a - b);
                 if (!nums.length) return;
-                // Kiểm tra chỉ số khớp với đoạn văn Gemini báo; lệch thì bỏ [n] của đoạn này (vẫn còn danh sách nguồn bên dưới)
                 if (seg.text) {
                     const bytes = enc.encode(t);
                     const got = dec.decode(bytes.subarray(seg.startIndex || 0, seg.endIndex)).trim();
@@ -179,7 +157,6 @@
         };
     }
 
-    // Bỏ nhãn [n], URL, ký hiệu markdown, "%" -> dùng cho giọng đọc.
     function speakable(text) {
         return String(text || '')
             .replace(/\[\d+\]/g, '')
@@ -190,7 +167,6 @@
             .trim();
     }
 
-    // ---------------------------------------------------------------- DOM (chỉ dùng textContent)
     function el(tag, cls, text) {
         const e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -198,7 +174,6 @@
         return e;
     }
 
-    // **đậm**, *nghiêng*, xuống dòng, [n] trích dẫn -> node DOM, không dùng innerHTML.
     function richText(target, text) {
         target.textContent = '';
         const re = /(\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[\d+\](?:\[\d+\])*)/g;
@@ -228,10 +203,6 @@
         return b;
     }
 
-    /**
-     * Huy hiệu độ chắc chắn: thanh 4 ô + nhãn; mức 1-2 có câu giải thích + chip "Có thể là" + nút hành động.
-     * o: { confusable:[], alts:[], retakeHint:'', onPick(name), onRetake(), onCompare(a,b) }
-     */
     function renderBadge(box, trust, o) {
         if (!box) return;
         o = o || {};
@@ -270,7 +241,6 @@
         if (o.retakeHint) box.appendChild(el('p', 'trust-hint', o.retakeHint));
     }
 
-    // Danh sách nguồn + gợi ý tìm kiếm của Google (iframe sandbox, không chạy script).
     function renderSources(box, full) {
         if (!box || !full || !full.sources || !full.sources.length) return;
         const list = el('div', 'src-list');
@@ -290,7 +260,7 @@
             const f = document.createElement('iframe');
             f.className = 'src-suggest';
             f.title = 'Gợi ý tìm kiếm của Google';
-            f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');   // không có allow-scripts / allow-same-origin
+            f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
             f.setAttribute('referrerpolicy', 'no-referrer');
             f.loading = 'lazy';
             f.srcdoc = full.searchHtml;
@@ -298,13 +268,6 @@
         }
     }
 
-    /**
-     * Huy hiệu 3 trạng thái cho câu trả lời có tra cứu:
-     *  grounded    : "Đã đối chiếu internet" + nguồn
-     *  ai_only     : "Kiến thức chung của AI – chưa đối chiếu nguồn" + nút Kiểm chứng
-     *  unavailable : như ai_only + "Hiện chưa tra cứu được."
-     * o: { onVerify(), note }
-     */
     function renderGroundBadge(box, full, o) {
         if (!box) return;
         o = o || {};

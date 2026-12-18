@@ -1,18 +1,9 @@
-// auth.js — Tài khoản người dùng: đăng ký, đăng nhập, điểm + lịch sử.
-//
-// CHẾ ĐỘ MÁY CHỦ (mặc định khi trang chạy trên Netlify có hàm /api): tài khoản, mật khẩu (băm scrypt phía máy chủ),
-// điểm và lịch sử nằm trên máy chủ, dùng được ở mọi thiết bị; phiên đăng nhập là cookie HttpOnly. Điểm do MÁY CHỦ cộng
-// (trình duyệt chỉ "xin cộng"), quên mật khẩu thì đặt lại bằng mã khôi phục.
-//
-// CHẾ ĐỘ CŨ (dự phòng khi không gọi được máy chủ: offline hoặc chưa deploy hàm): tài khoản lưu trong localStorage
-// của trình duyệt, mật khẩu băm PBKDF2-SHA-256. Tài khoản cũ kiểu này sẽ TỰ ĐỘNG chuyển lên máy chủ ở lần đăng nhập
-// kế tiếp khi có mạng (điểm và lịch sử được mang theo, có giới hạn).
 (() => {
     'use strict';
 
     const KEY_ACCOUNTS = 'eco_accounts';
     const KEY_SESSION = 'eco_session';
-    const FLAG_OPEN_AUTH = 'eco_open_auth';   // sessionStorage: mở sẵn form đăng nhập sau khi tải lại
+    const FLAG_OPEN_AUTH = 'eco_open_auth';
     const PBKDF2_ITER = 150000;
     const MAX_HISTORY = 200;
 
@@ -20,16 +11,14 @@
     let guestMode = false;
     let mode = 'login';
     let busy = false;
-    let serverMode = false;          // đang đăng nhập bằng tài khoản trên máy chủ
+    let serverMode = false;
     let serverProfile = null;
     let readyResolve;
-    const ready = new Promise((r) => { readyResolve = r; });   // khôi phục phiên (máy chủ) xong
+    const ready = new Promise((r) => { readyResolve = r; });
 
     const $ = (id) => document.getElementById(id);
-    // khóa có tiền tố '@' để tên như "__proto__" không ghi đè nguyên mẫu của object
     const keyOf = (username) => '@' + username;
 
-    // ---------- Lưu trữ ----------
     function readAccounts() {
         try {
             const o = JSON.parse(localStorage.getItem(KEY_ACCOUNTS));
@@ -54,14 +43,13 @@
     }
 
     function setSession(username) {
-        try { localStorage.setItem(KEY_SESSION, username); } catch (e) { /* bỏ qua */ }
+        try { localStorage.setItem(KEY_SESSION, username); } catch (e) { }
     }
 
     function clearSession() {
-        try { localStorage.removeItem(KEY_SESSION); } catch (e) { /* bỏ qua */ }
+        try { localStorage.removeItem(KEY_SESSION); } catch (e) { }
     }
 
-    // ---------- Mã hóa mật khẩu ----------
     const hasCrypto = !!(window.crypto && window.crypto.subtle);
     const encoder = new TextEncoder();
 
@@ -94,7 +82,6 @@
         return diff === 0;
     }
 
-    // ---------- Kiểm tra dữ liệu nhập ----------
     const normUsername = (u) => String(u || '').trim().toLowerCase();
     const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
 
@@ -108,7 +95,6 @@
         storage: 'Không lưu được tài khoản (bộ nhớ trình duyệt đầy hoặc đang ở chế độ ẩn danh).'
     };
 
-    // ---------- Nghiệp vụ tài khoản ----------
     async function registerLocal({ username, displayName, password, password2 }) {
         username = normUsername(username);
         if (!USERNAME_RE.test(username)) return { ok: false, error: ERR.username };
@@ -130,7 +116,7 @@
             hash,
             iter: PBKDF2_ITER,
             createdAt: Date.now(),
-            points: 0,          // tài khoản mới luôn bắt đầu với 0 điểm
+            points: 0,
             history: []
         };
         accounts[keyOf(username)] = acc;
@@ -146,7 +132,6 @@
 
         const acc = readAccounts()[keyOf(username)];
         if (!acc) {
-            // vẫn băm một lần để thời gian phản hồi không lộ tên đăng nhập có tồn tại hay không
             await derive(String(password || ''), new Uint8Array(16), PBKDF2_ITER);
             return { ok: false, error: ERR.wrong };
         }
@@ -174,11 +159,10 @@
             persist(window.ecoState);
         }
         clearSession();
-        try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { /* bỏ qua */ }
-        location.reload();      // về lại màn hình chào với trạng thái sạch
+        try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { }
+        location.reload();
     }
 
-    // Ghi điểm + lịch sử của tài khoản đang đăng nhập (chế độ cũ). Ở chế độ máy chủ, điểm nằm trên máy chủ nên không cần.
     function persist(state) {
         if (serverMode || !currentUsername || !state) return;
         const accounts = readAccounts();
@@ -199,8 +183,6 @@
 
     const isSignedIn = () => !!currentUsername || guestMode;
 
-    // ---------- Máy chủ (/api/...) ----------
-    // Trả về { unavailable: true } khi không gọi được (offline, hàm chưa deploy, lỗi 5xx) -> dùng chế độ cũ.
     async function api(method, path, body, timeoutMs = 10000) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -241,13 +223,12 @@
         guestMode = false;
         serverMode = true;
         serverProfile = profile;
-        clearSession();                       // bỏ phiên kiểu cũ trong trình duyệt
+        clearSession();
         window.ecoState?.loadAccount(profile);
         refreshAccountUI();
-        window.dispatchEvent(new CustomEvent('eco:session'));     // Eco Streak: nhắc điểm danh khi có phiên máy chủ
+        window.dispatchEvent(new CustomEvent('eco:session'));
     }
 
-    // Tài khoản cũ tạo trong trình duyệt (trước khi có máy chủ): kiểm tra mật khẩu cục bộ rồi chuyển lên máy chủ.
     async function migrateLegacy(username, password) {
         const accounts = readAccounts();
         const acc = accounts[keyOf(username)];
@@ -260,9 +241,9 @@
             migrate: { points: acc.points, history: acc.history }
         });
         if (r.unavailable) return loginLocal({ username, password });
-        if (!r.ok) return null;               // vd. tên này đã có trên máy chủ với mật khẩu khác -> coi như sai thông tin
+        if (!r.ok) return null;
 
-        delete accounts[keyOf(username)];     // dữ liệu giờ nằm trên máy chủ; xóa bản cục bộ (gồm cả mật khẩu băm)
+        delete accounts[keyOf(username)];
         writeAccounts(accounts);
         startServerSession(r.data.profile);
         return { ok: true, recoveryCode: r.data.recoveryCode };
@@ -275,7 +256,7 @@
         if (form.password !== form.password2) return { ok: false, error: ERR.passwordMismatch };
 
         const r = await api('POST', '/api/auth/register', { username, displayName: form.displayName, password: form.password });
-        if (r.unavailable) return registerLocal(form);      // chưa có máy chủ / mất mạng: lưu tạm trên thiết bị
+        if (r.unavailable) return registerLocal(form);
         if (!r.ok) return { ok: false, error: serverError(r, ERR.exists) };
         startServerSession(r.data.profile);
         return { ok: true, recoveryCode: r.data.recoveryCode };
@@ -308,14 +289,12 @@
         return { ok: true, recoveryCode: r.data.recoveryCode };
     }
 
-    // Lấy lại hồ sơ từ máy chủ (khôi phục phiên, hoặc đồng bộ lại sau khi máy chủ từ chối một lần cộng điểm).
     async function refreshFromServer() {
         const r = await api('GET', '/api/auth/me', undefined, 5000);
         if (r.ok) { serverProfile = r.data.profile; window.ecoState?.loadAccount(r.data.profile); refreshAccountUI(); }
         return r;
     }
 
-    // Cộng điểm: các lần "xin cộng" được xếp hàng, cách nhau >= ~2 giây (máy chủ giới hạn tần suất).
     let awardChain = Promise.resolve();
     let lastAwardSent = 0;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -328,14 +307,13 @@
             lastAwardSent = Date.now();
             const r = await api('POST', '/api/me/award', { amount, name: item?.name, tag: item?.tag, icon: item?.icon });
 
-            if (r.unavailable) return;                       // mất mạng: tải lại trang sẽ lấy điểm theo máy chủ
+            if (r.unavailable) return;
             if (r.ok) { window.ecoState?.setServerPoints(r.data.points); return; }
             if (r.status === 401) {
                 toast('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
-                setTimeout(() => { try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { /* bỏ qua */ } location.reload(); }, 1800);
+                setTimeout(() => { try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { } location.reload(); }, 1800);
                 return;
             }
-            // Máy chủ từ chối (đạt giới hạn ngày, thao tác quá nhanh...): đồng bộ lại để điểm/lịch sử khớp máy chủ
             const code = r.data?.error?.status;
             toast(code === 'DAILY_CAP' ? 'Bạn đã đạt giới hạn điểm của hôm nay.' : serverError(r, 'Không cộng được điểm lần này.'));
             await refreshFromServer();
@@ -343,7 +321,6 @@
         return awardChain;
     }
 
-    // Dùng khi không gọi được máy chủ: các tài khoản có trên thiết bị/trình duyệt này.
     function localBoard() {
         const accounts = readAccounts();
         return Object.keys(accounts).map((k) => {
@@ -352,7 +329,6 @@
         });
     }
 
-    // ---------- Giao diện ----------
     function setError(msg) {
         const el = $('auth-error');
         if (el) el.textContent = msg || '';
@@ -374,7 +350,6 @@
         setError('');
     }
 
-    // Hiện mã khôi phục (chỉ hiện một lần) rồi mới vào ứng dụng
     function showRecovery(code) {
         $('auth-recovery-code').textContent = code;
         $('auth-form')?.classList.add('hidden');
@@ -396,11 +371,10 @@
     }
 
     function showPanel(m = 'login') {
-        // Form đăng nhập nằm trong màn hình chào; vào app rồi thì màn hình đó đã bị gỡ khỏi trang -> tải lại để mở lại form.
         if (!$('welcome-screen') || !$('auth-panel')) {
-            try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { /* bỏ qua */ }
+            try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { }
             toast('Đang mở form đăng nhập...');
-            setTimeout(() => location.reload(), 350);      // chờ một nhịp để người dùng thấy thông báo
+            setTimeout(() => location.reload(), 350);
             return;
         }
         $('welcome-screen')?.classList.add('auth-open');
@@ -416,9 +390,8 @@
 
     function refreshAccountUI() {
         const state = window.ecoState;
-        const name = currentUsername ? (state?.displayName() || currentUsername) : 'Guest';
+        const name = currentUsername ? (state?.displayName() || currentUsername) : 'Khách';
 
-        // Màn hình chào: "Xin chào, <tên>"
         const welcome = $('welcome-account');
         if (welcome) {
             welcome.classList.toggle('hidden', !currentUsername);
@@ -426,7 +399,6 @@
             if (text) text.textContent = currentUsername ? `Xin chào, ${name}` : '';
         }
 
-        // Màn Cài đặt: thẻ tài khoản
         const nameEl = $('account-display-name');
         if (nameEl) nameEl.textContent = name;
 
@@ -472,7 +444,7 @@
                 if (!res.ok) { setError(res.error); return; }
 
                 $('auth-form').reset();
-                if (res.recoveryCode) { showRecovery(res.recoveryCode); return; }   // tài khoản mới / đặt lại mật khẩu: cho người dùng lưu mã
+                if (res.recoveryCode) { showRecovery(res.recoveryCode); return; }
                 hidePanel();
                 window.enterApp?.();
             } catch (err) {
@@ -509,8 +481,7 @@
             if (currentUsername) {
                 if (confirm('Đăng xuất khỏi tài khoản này?')) logout();
             } else {
-                // đang là khách: quay về màn hình chào để đăng nhập / tạo tài khoản
-                try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { /* bỏ qua */ }
+                try { sessionStorage.setItem(FLAG_OPEN_AUTH, '1'); } catch (e) { }
                 location.reload();
             }
         });
@@ -521,7 +492,6 @@
     function init() {
         bindUI();
 
-        // Khôi phục phiên đăng nhập gần nhất
         const sess = getSession();
         if (sess) {
             const acc = readAccounts()[keyOf(sess)];
@@ -538,10 +508,9 @@
         try {
             openAuth = sessionStorage.getItem(FLAG_OPEN_AUTH) === '1';
             sessionStorage.removeItem(FLAG_OPEN_AUTH);
-        } catch (e) { /* bỏ qua */ }
-        if (openAuth && !serverMode) showPanel('login');   // kể cả khi đang có tài khoản lưu cục bộ (chế độ cũ): cho đăng nhập lại để chuyển lên máy chủ
+        } catch (e) { }
+        if (openAuth && !serverMode) showPanel('login');
 
-        // Phiên đăng nhập trên máy chủ (cookie) -> lấy hồ sơ về; máy chủ không có/không gọi được thì giữ chế độ cũ
         api('GET', '/api/auth/me', undefined, 4000).then((r) => {
             if (r.ok) {
                 startServerSession(r.data.profile);
@@ -566,9 +535,9 @@
         localBoard,
         award,
         resetPassword,
-        api,                          // gọi /api/... (Eco Streak, Eco Social dùng chung)
+        api,
         toast,
-        refresh: refreshFromServer,   // lấy lại điểm + lịch sử từ máy chủ
+        refresh: refreshFromServer,
         isServerMode: () => serverMode,
         ready,
         get currentUser() { return currentUsername; }

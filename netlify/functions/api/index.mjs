@@ -1,16 +1,3 @@
-// Netlify Function "api": tài khoản thật + điểm + bảng xếp hạng (lưu bằng Netlify Blobs). Logic ở ./core.mjs.
-//   POST /api/auth/register   { username, displayName, password, migrate? }  -> 201 { profile, recoveryCode }
-//   POST /api/auth/login      { username, password }                         -> 200 { profile }
-//   POST /api/auth/logout                                                    -> 200
-//   GET  /api/auth/me                                                        -> 200 { profile } | 401
-//   POST /api/auth/reset      { username, recoveryCode, newPassword }        -> 200 { profile, recoveryCode }
-//   POST /api/me/award        { amount, name, tag, icon }                    -> 200 { points, entry }
-//   GET  /api/leaderboard                                                    -> 200 { leaderboard, total, me? }
-//   GET  /api/eco                                                            -> 200 { state }        (Eco Streak: chuỗi, huy hiệu, cây, nhiệm vụ, cửa hàng)
-//   POST /api/eco/checkin | plant | water | harvest | mission | buy | equip   -> 200 { state, ... }   (logic ở ./eco.mjs)
-//   GET  /api/social/feed | /api/social/mine                                 -> 200 { posts }        (Eco Social, logic ở ./social.mjs)
-//   POST /api/social/post { text } | /api/social/delete { id }               -> 200 { post, points } | { ok }
-// Phiên đăng nhập = cookie HttpOnly (JavaScript trên trang không đọc được token).
 import { getStore } from '@netlify/blobs';
 import * as core from './core.mjs';
 import * as eco from './eco.mjs';
@@ -20,7 +7,6 @@ const MAX_BODY_BYTES = 64 * 1024;
 const COOKIE = 'eco_sid';
 const COOKIE_MAX_AGE = 30 * 24 * 3600;
 
-// Chấm bài Eco Social bằng Gemini (chạy ở máy chủ: người dùng không tự đặt được điểm). Lỗi -> ném ra, bài chưa được đăng.
 const REVIEW_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 async function geminiReview(text, gists) {
     const apiKey = Netlify.env.get('GEMINI_API_KEY');
@@ -72,7 +58,6 @@ function readCookie(req, name) {
     return '';
 }
 
-// Chỉ nhận yêu cầu ghi từ chính trang web này (cùng với SameSite=Strict giúp chống CSRF).
 function sameSite(req) {
     const origin = req.headers.get('origin');
     if (!origin) return false;
@@ -86,7 +71,6 @@ async function readJson(req) {
     try { return { body: JSON.parse(raw) }; } catch (e) { return { error: err(400, 'BAD_REQUEST', 'JSON không hợp lệ.') }; }
 }
 
-// Chuyển kết quả của core thành Response (kèm cookie khi có token mới)
 const out = (r) => respond(r.status, r.body, r.token ? { 'Set-Cookie': setCookie(r.token) } : {});
 
 export default async (req) => {
@@ -94,7 +78,6 @@ export default async (req) => {
     const path = new URL(req.url).pathname.replace(/\/+$/, '');
 
     try {
-        // --- GET ---
         if (req.method === 'GET') {
             if (path === '/api/leaderboard') {
                 const me = await core.resolveSession(store, readCookie(req, COOKIE));
@@ -122,7 +105,6 @@ export default async (req) => {
             return err(404, 'NOT_FOUND', 'Không tìm thấy.');
         }
 
-        // --- POST ---
         if (req.method !== 'POST') return err(405, 'METHOD', 'Method not allowed');
         if (!sameSite(req)) return err(403, 'FORBIDDEN', 'Yêu cầu không hợp lệ.');
         const parsed = await readJson(req);
@@ -145,7 +127,6 @@ export default async (req) => {
             default: break;
         }
 
-        // Eco Streak + Eco Social: cần đăng nhập, máy chủ quyết định mọi thứ
         if (path.startsWith('/api/eco/') || path.startsWith('/api/social/')) {
             const acc = await core.resolveSession(store, readCookie(req, COOKIE));
             if (!acc) return err(401, 'NO_SESSION', 'Phiên đăng nhập đã hết hạn.');

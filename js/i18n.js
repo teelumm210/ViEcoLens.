@@ -1,8 +1,3 @@
-// ViEcoLens - Đa ngôn ngữ (nhẹ, không thư viện).
-// - Ngôn ngữ mặc định: Tiếng Việt (vi). Có thể chọn English (en), lựa chọn được nhớ trong localStorage ('eco_lang').
-// - Cách hoạt động: mã nguồn cũ giữ nguyên tiếng Việt; khi chọn ngôn ngữ khác, module này dịch văn bản hiển thị
-//   (nội dung chữ, placeholder, title, aria-label, alt) theo từ điển và tự dịch cả nội dung được tạo động sau đó.
-// - Thêm ngôn ngữ mới: thêm một mục vào LANGS và một bảng vào DICT (chuỗi nào chưa có bản dịch sẽ giữ nguyên tiếng Việt).
 (() => {
     'use strict';
 
@@ -14,9 +9,7 @@
         { code: 'en', name: 'English', short: 'EN', ai: 'English' }
     ];
 
-    // ---------- Từ điển Việt -> Anh (khóa là chuỗi tiếng Việt đã gộp khoảng trắng) ----------
     const EN = {
-        // Trang bìa & tài khoản
         'ViEcoLens - Trợ lý Môi trường AI': 'ViEcoLens - AI Environmental Assistant',
         'Trợ lý Môi trường AI': 'AI Environmental Assistant',
         'Quét & phân loại rác': 'Scan & sort waste',
@@ -62,7 +55,6 @@
         'Không cộng được điểm lần này.': 'Could not add points this time.',
         'Chưa đăng nhập — dữ liệu không được lưu': 'Not logged in — data is not saved',
 
-        // Điều hướng & màn hình chính
         'Vì tương lai xanh': 'For a green future',
         'Học & Chơi': 'Learn & Play',
         'Trang cá nhân': 'Profile',
@@ -104,11 +96,11 @@
         'Nhắn tin cho Greeny...': 'Message Greeny...',
         'Nói để nhập tin nhắn': 'Speak to type a message',
         'Hồ sơ': 'Profile',
-        'Điểm danh mỗi ngày để nhận Eco Points': 'Check in every day to earn Eco Points',
+        'Điểm danh mỗi ngày để nhận Điểm Xanh': 'Check in every day to earn Eco Points',
         'Chưa điểm danh hôm nay': 'Not checked in today',
         'Hạng': 'Rank',
         'Chiến Thần Xanh': 'Green Champion',
-        'Điểm Eco': 'Eco Points',
+        'Điểm Xanh': 'Eco Points',
         'Thống kê loại rác': 'Waste statistics',
         'Tỷ lệ phân loại': 'Sorting ratio',
         'Số lượng theo nhóm': 'Count by group',
@@ -116,7 +108,7 @@
         'Chưa có lịch sử quét. Hãy thử quét rác đầu tiên!': 'No scan history yet. Try scanning your first item!',
         'Xếp Hạng': 'Leaderboard',
         'Hạng của bạn:': 'Your rank:',
-        'Kiến thức xu hướng và Eco Social (thử nghiệm)': 'Trends knowledge and Eco Social (beta)',
+        'Kiến thức xu hướng và Cộng đồng Xanh (thử nghiệm)': 'Trends knowledge and Eco Social (beta)',
         'Quay lại': 'Back',
         'Đang khởi động…': 'Starting…',
         'Kiểm chứng bằng internet': 'Verify with the internet',
@@ -130,7 +122,6 @@
         'Hoặc gõ câu hỏi về vật đang thấy…': 'Or type a question about what you see…',
         'Gửi': 'Send',
 
-        // Cài đặt
         'Cài Đặt': 'Settings',
         'Ngôn ngữ': 'Language',
         'Chọn ngôn ngữ hiển thị của web': 'Choose the display language of the web app',
@@ -175,7 +166,6 @@
         'Giới Thiệu': 'About',
         'ViEcoLens là một nền tảng web ứng dụng trí tuệ nhân tạo nhằm hỗ trợ người dùng nhận diện và phân loại rác nhanh chóng, chính xác. Người dùng chỉ cần chụp hoặc tải lên hình ảnh, hệ thống sẽ sử dụng AI (Google Gemini) để phân tích và xác định loại rác như nhựa, giấy, kim loại hoặc hữu cơ. Dựa trên kết quả đó, ViEcoLens cung cấp hướng dẫn xử lý phù hợp như tái chế hoặc phân loại đúng thùng rác. Hệ thống còn đánh giá độ tin cậy và cảnh báo với các loại rác đặc biệt. Với giao diện đơn giản, dễ sử dụng, ViEcoLens hướng đến việc nâng cao ý thức bảo vệ môi trường và đưa AI vào ứng dụng thực tế, góp phần xây dựng lối sống xanh và bền vững.': 'ViEcoLens is a web platform that uses artificial intelligence to help people identify and sort waste quickly and accurately. Users simply take or upload a photo, and the system uses AI (Google Gemini) to analyze it and identify the type of waste such as plastic, paper, metal or organic. Based on the result, ViEcoLens gives suitable handling guidance such as recycling or putting it in the right bin. The system also evaluates reliability and warns about special types of waste. With a simple, easy-to-use interface, ViEcoLens aims to raise environmental awareness and bring AI into real life, contributing to a green and sustainable lifestyle.',
 
-        // Huấn luyện cục bộ
         'Trạm Huấn Luyện AI': 'AI Training Station',
         'Đang chuẩn bị Camera...': 'Preparing camera...',
         'Đang tìm...': 'Searching...',
@@ -199,7 +189,6 @@
         'Chưa nạp module Local Trainer.': 'The Local Trainer module is not loaded.',
         'Lỗi Camera': 'Camera error',
 
-        // Trạng thái phân tích
         'Đang quét hình ảnh...': 'Scanning the image...',
         'Đang phân tích chi tiết...': 'Analyzing in detail...',
         'Đang phân loại rác thải...': 'Sorting the waste...',
@@ -223,7 +212,7 @@
         'Dịch vụ AI đang quá tải.': 'The AI service is overloaded.',
         'Máy chủ phản hồi quá lâu.': 'The server took too long to respond.',
         'Gemini phản hồi quá lâu.': 'Gemini took too long to respond.',
-        'Chưa cấu hình API key trên máy chủ. Hãy nhập API Key cá nhân trong Setting.': 'No API key is configured on the server. Please enter your personal API Key in Settings.',
+        'Chưa cấu hình API key trên máy chủ. Hãy nhập API Key cá nhân trong Cài đặt.': 'No API key is configured on the server. Please enter your personal API Key in Settings.',
         'Mình chưa tìm thấy nguồn xác nhận cho nội dung này.': 'I could not find a confirming source for this.',
         'Phiên bản hiện tại không hỗ trợ tra cứu.': 'This version does not support lookups.',
         'Cách xử lý theo quy định': 'Disposal rules',
@@ -240,7 +229,6 @@
         'ở giữa': 'in the middle',
         'AI Cục Bộ chưa có dữ liệu hoặc độ tự tin quá thấp. Hãy vào Phòng Huấn Luyện AI để học thêm.': 'The local AI has no data yet or confidence is too low. Go to the AI Training Room to teach it more.',
 
-        // Độ tin cậy
         'Rất chắc chắn': 'Very confident',
         'Khá chắc chắn': 'Fairly confident',
         'Nên kiểm tra lại': 'Worth double-checking',
@@ -262,7 +250,6 @@
         'Máy dò phân vân giữa hai chất liệu gần giống nhau.': 'The detector is torn between two similar materials.',
         'AI chưa chắc chắn về vật này.': 'The AI is not certain about this item.',
 
-        // Hạng, trạng thái, điểm danh
         'Tân Binh Xanh': 'Green Rookie',
         'Người Bảo Vệ': 'Guardian',
         'Siêu Anh Hùng': 'Superhero',
@@ -295,7 +282,24 @@
         'Điểm danh gần nhất': 'Last check-in',
         'Tổng ngày điểm danh': 'Total check-in days',
         'Hôm nay bạn đã điểm danh': 'You checked in today',
-        'Eco Points dùng được': 'Usable Eco Points',
+        'Điểm Xanh dùng được': 'Usable Eco Points',
+        'Chuỗi Xanh': 'Eco Streak',
+        'Giáo dục Xanh': 'Eco Education',
+        'Cây Xanh': 'Eco Plant',
+        'Quà Xanh': 'Eco Rewards',
+        'Cộng đồng Xanh': 'Eco Social',
+        'Sáng tạo Xanh': 'Eco Creative',
+        'Mầm Xanh': 'Seedling',
+        'Nhà Thám Hiểm Xanh': 'Green Explorer',
+        'Chiến Binh Xanh': 'Eco Warrior',
+        'Bậc Thầy Xanh': 'Eco Master',
+        'Khách': 'Guest',
+        'Cài đặt': 'Settings',
+        'TRỰC TUYẾN': 'ONLINE',
+        'Huấn luyện AI': 'Train AI',
+        'Mô hình cục bộ (đang phát triển)': 'Local Model (WIP)',
+        'Trắc nghiệm': 'Quiz',
+        'Trò chơi nhỏ': 'Mini game',
         'Nhiệm vụ xanh hôm nay': 'Today\'s green mission',
         'Đã hoàn thành hôm nay': 'Completed today',
         'Nhiệm vụ dựa trên sự trung thực của bạn, mỗi ngày nhận điểm một lần.': 'Missions are based on your honesty; points can be earned once per day.',
@@ -316,7 +320,6 @@
         'Đang tải...': 'Loading...',
         'Điểm danh': 'Check in',
 
-        // Bản đồ, bộ nhận diện, giọng nói
         'Vị trí của bạn': 'Your location',
         'Bãi rác tự phát': 'Illegal dump',
         'Vừa dọn dẹp': 'Just cleaned up',
@@ -335,7 +338,6 @@
         'Chưa có mô hình để tải về!': 'There is no model to download yet!',
         'Tải mô hình thành công! Hãy vào Phòng Huấn Luyện để kiểm tra.': 'Model loaded! Go to the Training Room to try it.',
 
-        // Tên vật thể (YOLO)
         'Bìa carton': 'Cardboard', 'Rác điện tử': 'E-waste', 'Thủy tinh': 'Glass', 'Rác y tế': 'Medical waste',
         'Kim loại': 'Metal', 'Giấy': 'Paper', 'Nhựa': 'Plastic', 'Chai/Lọ': 'Bottle/Jar',
         'Ly thủy tinh': 'Glass cup', 'Cốc/Ly': 'Cup', 'Nĩa': 'Fork', 'Dao': 'Knife', 'Muỗng/Thìa': 'Spoon',
@@ -352,7 +354,6 @@
 
     const DICT = { en: EN };
 
-    // Một số câu có phần thay đổi (số, tên...) -> quy tắc mẫu
     const RULES = {
         en: [
             [/^Xin chào, (.+)$/, 'Hello, $1'],
@@ -369,7 +370,7 @@
     try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved && LANGS.some((l) => l.code === saved)) lang = saved;
-    } catch (e) { /* bỏ qua: dùng mặc định */ }
+    } catch (e) { }
 
     function lookup(viKey) {
         if (lang === DEFAULT_LANG) return null;
@@ -382,16 +383,14 @@
         return null;
     }
 
-    // Dịch một chuỗi (dùng cho mã JS muốn tự dịch)
     function t(viText) {
         const key = norm(viText);
         const out = lookup(key);
         return out == null ? viText : out;
     }
 
-    // ---------- Dịch DOM ----------
-    const textRec = new WeakMap();   // text node -> { vi, applied }
-    const attrRec = new WeakMap();   // element -> { attr: { vi, applied } }
+    const textRec = new WeakMap();
+    const attrRec = new WeakMap();
     const ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
     const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE', 'PRE']);
 
@@ -401,7 +400,7 @@
         if (parent.closest && parent.closest('[data-i18n-skip]')) return;
         const rec = textRec.get(node);
         const cur = node.nodeValue;
-        const vi = rec && cur === rec.applied ? rec.vi : cur;     // nội dung bị mã khác ghi đè -> coi là bản gốc mới
+        const vi = rec && cur === rec.applied ? rec.vi : cur;
         const key = norm(vi);
         const out = key ? lookup(key) : null;
         if (out != null) {
@@ -466,7 +465,6 @@
         });
     }
 
-    // ---------- Nút chọn ngôn ngữ ----------
     function renderSwitchers() {
         document.querySelectorAll('[data-lang-switch]').forEach((box) => {
             if (!box.dataset.built) {
@@ -494,16 +492,19 @@
     function setLang(code) {
         if (!LANGS.some((l) => l.code === code)) return;
         lang = code;
-        try { localStorage.setItem(STORAGE_KEY, code); } catch (e) { /* bỏ qua */ }
+        try { localStorage.setItem(STORAGE_KEY, code); } catch (e) { }
         document.documentElement.lang = code;
         walk(document);
         renderSwitchers();
-        try { window.dispatchEvent(new CustomEvent('ecolangchange', { detail: { lang: code } })); } catch (e) { /* bỏ qua */ }
+        try { window.dispatchEvent(new CustomEvent('ecolangchange', { detail: { lang: code } })); } catch (e) { }
     }
 
-    // Câu dặn thêm cho Gemini để trả lời đúng ngôn ngữ đã chọn (tiếng Việt = không thêm gì, giữ nguyên hành vi cũ)
     function aiInstruction() {
-        if (lang === DEFAULT_LANG) return '';
+        if (lang === DEFAULT_LANG) {
+            return '\n\nNGÔN NGỮ: Giao diện đang là Tiếng Việt. Mọi nội dung chữ bạn trả về (tên, mô tả, gợi ý, ý tưởng, câu trả lời chat, giải thích) ' +
+                'phải viết bằng Tiếng Việt, kể cả khi người dùng viết bằng ngôn ngữ khác. Chỉ giữ nguyên tên riêng (ViEcoLens, Greeny), khóa JSON ' +
+                'và các nhãn nhóm cố định (ví dụ "RÁC TÁI CHẾ", "RÁC HỮU CƠ", "RÁC NGUY HIỂM", "RÁC VÔ CƠ") đúng như hướng dẫn.';
+        }
         const l = LANGS.find((x) => x.code === lang);
         return `\n\nLANGUAGE: The user's interface language is ${l.ai}. Write every free-text value you return ` +
             `(names, descriptions, suggestions, ideas, chat replies, explanations) in ${l.ai}. ` +

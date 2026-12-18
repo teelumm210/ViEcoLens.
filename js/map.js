@@ -3,7 +3,6 @@ const EcoMapModule = {
     markers: [], 
     reports: [],
 
-    // Nguồn ô bản đồ: OpenStreetMap là chính, OSM.de / OSM France dự phòng (dữ liệu OSM luôn mới); Esri chỉ là phương án cuối vì ranh giới hành chính cũ khi OSM bị chặn/lỗi (hay gặp trên di động)
     tileSources: [
         { url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', opts: { maxZoom: 19, attribution: '© OpenStreetMap' } },
         { url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png', opts: { maxZoom: 18, attribution: '© OpenStreetMap' } },
@@ -14,7 +13,6 @@ const EcoMapModule = {
     tileErrors: 0,
     tileLayer: null,
 
-    // Màn hình bản đồ hiện dần (opacity) nên Leaflet có thể đo sai kích thước lúc khởi tạo -> đo lại nhiều lần
     refreshSize() {
         if (!this.map) return;
         const fix = () => { if (this.map) this.map.invalidateSize(); };
@@ -37,8 +35,6 @@ const EcoMapModule = {
         });
     },
 
-    // Ranh giới 34 tỉnh/thành (sau sáp nhập 1/7/2025) vẽ đè lên nền bản đồ.
-    // Dữ liệu: nguyenduy1133/Free-GIS-Data, đã làm gọn (~230 KB) trong data/vn-provinces-34.json
     loadProvinces() {
         if (!this.map) return;
         if (!this.map.getPane('provinces')) {
@@ -75,7 +71,6 @@ const EcoMapModule = {
             return;
         }
 
-        // Nút zoom đặt góc dưới phải để không bị nút "quay lại" che mất
         this.map = L.map(container, { zoomControl: false }).setView([14.0583, 108.2772], 6);
         L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
@@ -113,7 +108,6 @@ const EcoMapModule = {
         if (Array.isArray(saved)) {
             this.reports = saved;
         } else {
-            // Mẫu demo giả lập 1 số điểm
             this.reports = [
                 { id: "1", lat: 10.762622, lng: 106.660172, type: 'pollution', desc: 'Bãi rác tự phát', timestamp: Date.now() - 100000 },
                 { id: "2", lat: 21.028511, lng: 105.804817, type: 'cleaned', desc: 'Vừa dọn dẹp', timestamp: Date.now() - 200000 }
@@ -218,14 +212,12 @@ const EcoMapModule = {
 
 window.EcoMapModule = EcoMapModule;
 
-// Tương tác giao diện báo cáo
 document.addEventListener('DOMContentLoaded', () => {
     const pinToMapBtn = document.getElementById('pin-to-map-btn');
     
     if (pinToMapBtn) {
         pinToMapBtn.addEventListener('click', () => {
             if (!window.currentLocation) {
-                // Thêm tọa độ mock nếu chưa có GPS
                 window.currentLocation = {lat: 10.762622, lng: 106.660172}; 
             }
             if (!window.currentMapReportImage) {

@@ -1,35 +1,15 @@
-// Netlify Function: proxy gọi Gemini để API key nằm ở SERVER (biến môi trường GEMINI_API_KEY),
-// không còn nằm trong mã nguồn / trình duyệt.
-//
-// Client gửi:  POST /.netlify/functions/gemini   { "model": "gemini-2.5-flash", "body": { ...generateContent body... } }
-// Function trả nguyên trạng thái + JSON của Google (client xử lý lỗi như khi gọi trực tiếp).
-//
-// Hạn chế lạm dụng (không thể chặn tuyệt đối với endpoint công khai):
-//   - chỉ nhận yêu cầu từ chính trang web này (kiểm tra Origin cùng host)
-//   - chỉ cho phép model gemini-*, chỉ hành động generateContent
-//   - chỉ chuyển tiếp các trường contents / systemInstruction / generationConfig / tools
-//     (tools chỉ nhận ĐÚNG công cụ tra cứu Google: [{ google_search: {} }], không cho công cụ nào khác)
-//   - giới hạn kích thước yêu cầu và số token trả về
-//   - CHỈ cho phép đúng các model app đang dùng (danh sách trắng), không nhận model khác (đắt hơn)
-//   - giới hạn số lần gọi theo địa chỉ IP (mỗi phút / mỗi ngày), lưu bằng Netlify Blobs;
-//     nếu Blobs lỗi thì cho qua (không làm hỏng chatbot), vì Origin chỉ chặn được trình duyệt chứ không chặn được curl
 
-const MAX_BODY_BYTES = 5.5 * 1024 * 1024;   // giới hạn payload của Netlify Functions là 6 MB
+const MAX_BODY_BYTES = 5.5 * 1024 * 1024;
 const MAX_OUTPUT_TOKENS = 4096;
-// Netlify cắt function ở ~30 giây và trả về trang lỗi dạng chữ (client không đọc được).
-// Tự ngắt sớm ở 25 giây để trả JSON rõ ràng, client sẽ chuyển sang model dự phòng.
 const UPSTREAM_TIMEOUT_MS = 25000;
-// Danh sách trắng: đúng các model mà js/gemini.js và js/voice.js đang gọi. Thêm model mới trong app thì phải thêm vào đây.
 const ALLOWED_MODELS = new Set([
     'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-2.5-flash',
     'gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'
 ]);
-// Giới hạn theo IP (mức rộng tay để cả lớp học dùng chung một mạng vẫn dùng được)
 const LIMIT_PER_MIN = 60;
 const LIMIT_PER_DAY = 1500;
 const ALLOWED_FIELDS = ['contents', 'systemInstruction', 'generationConfig'];
 
-// Chỉ cho phép Grounding with Google Search; bất kỳ công cụ nào khác (code_execution, url_context, function...) bị bỏ.
 function safeTools(tools) {
     if (!Array.isArray(tools)) return null;
     const ok = tools.some((t) => t && typeof t === 'object' && !Array.isArray(t)
@@ -55,8 +35,6 @@ function sameSite(req) {
     }
 }
 
-// Đếm số lần gọi theo IP trong một khoản "cửa sổ" phút và ngày. store: đối tượng có get(key,{type:'json'}) và setJSON(key,value).
-// Trả về { ok, retryAfter }. Mỗi IP chỉ một khóa (ghi đè), nên dữ liệu không phình ra theo thời gian.
 export async function checkRate(store, ip, now = Date.now()) {
     const key = 'ip:' + String(ip).replace(/[^a-zA-Z0-9.:_-]/g, '_').slice(0, 80);
     const minute = Math.floor(now / 60000);
@@ -82,7 +60,6 @@ export default async (req, context) => {
     if (req.method !== 'POST') return fail(405, 'Method not allowed');
     if (!sameSite(req)) return fail(403, 'Yêu cầu không hợp lệ.', 'FORBIDDEN');
 
-    // Giới hạn tần suất theo IP. Lỗi hạ tầng (Blobs) -> cho qua để chatbot vẫn chạy.
     try {
         const ip = clientIp(req, context);
         if (ip) {
@@ -128,7 +105,7 @@ export default async (req, context) => {
         g.maxOutputTokens = Number.isFinite(want) && want > 0 ? Math.min(want, MAX_OUTPUT_TOKENS) : MAX_OUTPUT_TOKENS;
         safeBody.generationConfig = g;
     } else if (!safeBody.generationConfig) {
-        safeBody.generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };     // không nêu giới hạn -> vẫn bị chặn trần
+        safeBody.generationConfig = { maxOutputTokens: MAX_OUTPUT_TOKENS };
     }
 
     const ctrl = new AbortController();

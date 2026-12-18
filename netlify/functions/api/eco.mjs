@@ -1,22 +1,14 @@
-// Eco Streak: điểm danh, chuỗi ngày, huy hiệu, Eco Plant, nhiệm vụ xanh mỗi ngày, cửa hàng Eco Rewards.
-// Thuần túy (nhận "store" từ ngoài) và do MÁY CHỦ quyết định: ngày tính theo giờ Việt Nam (UTC+7),
-// dữ liệu nằm trong hồ sơ tài khoản nên đăng xuất / đăng nhập lại / đổi thiết bị đều không nhận thêm điểm trong ngày.
-//
-// Eco Points khả dụng = points (tổng điểm tích lũy, dùng cho hạng + bảng xếp hạng) - eco.spent (đã tiêu ở cửa hàng).
-// Mua đồ KHÔNG làm tụt hạng hay vị trí trên bảng xếp hạng.
 import { createHash } from 'node:crypto';
 import { VN_OFFSET_MS, bad, getAcct, putLb } from './core.mjs';
 
-// ---------- Cấu hình (chỉnh số tại đây) ----------
 export const CHECKIN_POINTS = 10;
 export const MISSION_POINTS = 5;
 export const MILESTONES = [
-    { days: 3, id: 'seedling', name: 'Seedling', icon: 'fa-seedling', desc: 'Giữ chuỗi 3 ngày liên tiếp' },
-    { days: 7, id: 'green_explorer', name: 'Green Explorer', icon: 'fa-compass', desc: 'Giữ chuỗi 7 ngày liên tiếp' },
-    { days: 14, id: 'eco_warrior', name: 'Eco Warrior', icon: 'fa-shield-halved', desc: 'Giữ chuỗi 14 ngày liên tiếp' },
-    { days: 30, id: 'eco_master', name: 'Eco Master', icon: 'fa-crown', desc: 'Giữ chuỗi 30 ngày liên tiếp' }
+    { days: 3, id: 'seedling', name: 'Mầm Xanh', icon: 'fa-seedling', desc: 'Giữ chuỗi 3 ngày liên tiếp' },
+    { days: 7, id: 'green_explorer', name: 'Nhà Thám Hiểm Xanh', icon: 'fa-compass', desc: 'Giữ chuỗi 7 ngày liên tiếp' },
+    { days: 14, id: 'eco_warrior', name: 'Chiến Binh Xanh', icon: 'fa-shield-halved', desc: 'Giữ chuỗi 14 ngày liên tiếp' },
+    { days: 30, id: 'eco_master', name: 'Bậc Thầy Xanh', icon: 'fa-crown', desc: 'Giữ chuỗi 30 ngày liên tiếp' }
 ];
-// Eco Plant: mỗi lần tưới +1 tiến độ. 30 lần tưới -> ra hoa, 60 lần -> ra quả (thu hoạch nhận điểm lớn).
 export const FLOWER_AT = 30;
 export const FRUIT_AT = 60;
 export const HARVEST_POINTS = 600;
@@ -56,7 +48,6 @@ export const MISSIONS = [
     { id: 'm20', icon: 'fa-leaf', text: 'Tìm hiểu một điều mới về rác thải trong mục Học & Chơi.' }
 ];
 
-// ---------- Ngày giờ ----------
 export const dayKeyOf = (now) => new Date(now + VN_OFFSET_MS).toISOString().slice(0, 10);
 export const prevDayKey = (key) => new Date(Date.parse(key + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
 
@@ -65,7 +56,6 @@ export function missionFor(dayKey) {
     return MISSIONS[n % MISSIONS.length];
 }
 
-// ---------- Dữ liệu eco trong hồ sơ ----------
 export function ensureEco(acc) {
     const e = acc.eco && typeof acc.eco === 'object' ? acc.eco : {};
     e.streak = { current: 0, best: 0, lastDay: '', total: 0, ...(e.streak || {}) };
@@ -87,12 +77,11 @@ export const plantStage = (p) => {
     return 'seed';
 };
 
-// Trạng thái gửi cho trình duyệt
 export function view(acc, now = Date.now()) {
     const e = ensureEco(acc);
     const today = dayKeyOf(now);
     const yesterday = prevDayKey(today);
-    const alive = e.streak.lastDay === today || e.streak.lastDay === yesterday;   // đứt chuỗi thì hiển thị 0 (lần điểm danh tới bắt đầu lại từ 1)
+    const alive = e.streak.lastDay === today || e.streak.lastDay === yesterday;
     const m = missionFor(today);
     const missionDone = e.mission.day === today && e.mission.done;
     const p = e.plant;
@@ -125,17 +114,16 @@ const pushHistory = (acc, now, name, icon, amount, tag = 'ECO STREAK') => {
     acc.history = [{ name, tag, icon, amount, time: new Date(now).toISOString() }, ...(acc.history || [])].slice(0, MAX_HISTORY);
 };
 
-// Đọc - sửa - ghi có kiểm tra phiên bản (etag): hai tab / hai thiết bị cùng bấm không thể cộng đôi.
 async function mutate(store, username, now, fn) {
     for (let attempt = 0; attempt < 4; attempt++) {
         const entry = await getAcct(store, username);
         if (!entry) return bad(401, 'NO_ACCOUNT', 'Tài khoản không tồn tại.');
         const acc = entry.data;
         const result = fn(acc, ensureEco(acc), dayKeyOf(now));
-        if (result && result.status) return result;           // lỗi nghiệp vụ -> không ghi gì
+        if (result && result.status) return result;
         if (result && result.noWrite) return { status: 200, body: { ...result.extra, state: view(acc, now) } };
         const res = await store.setJSON('acct/' + username, acc, { onlyIfMatch: entry.etag });
-        if (res && res.modified === false) continue;           // có thay đổi xen vào -> đọc lại và thử lại
+        if (res && res.modified === false) continue;
         if (result && result.touchLeaderboard) await putLb(store, acc);
         return { status: 200, body: { ...(result && result.extra), state: view(acc, now) } };
     }
@@ -148,10 +136,9 @@ export async function getState(store, username, now = Date.now()) {
     return { status: 200, body: { state: view(entry.data, now) } };
 }
 
-// ---------- Điểm danh ----------
 export function checkin(store, username, now = Date.now()) {
     return mutate(store, username, now, (acc, e, today) => {
-        if (e.streak.lastDay === today) return { noWrite: true, extra: { already: true, gained: null } };   // đã điểm danh hôm nay: không cộng thêm
+        if (e.streak.lastDay === today) return { noWrite: true, extra: { already: true, gained: null } };
 
         e.streak.current = e.streak.lastDay === prevDayKey(today) ? e.streak.current + 1 : 1;
         e.streak.best = Math.max(e.streak.best, e.streak.current);
@@ -165,15 +152,14 @@ export function checkin(store, username, now = Date.now()) {
         for (const ms of MILESTONES) {
             if (e.streak.current >= ms.days && !e.badges[ms.id]) { e.badges[ms.id] = today; newBadges.push({ id: ms.id, name: ms.name }); }
         }
-        e.plant.water += 1;                                      // mỗi lần điểm danh nhận 1 bình nước
+        e.plant.water += 1;
         let seed = false;
-        if (!e.plant.seedGiven) { e.plant.seedGiven = true; e.plant.seeds += 1; seed = true; }   // hạt giống đầu tiên: ngày có chuỗi đầu tiên
+        if (!e.plant.seedGiven) { e.plant.seedGiven = true; e.plant.seeds += 1; seed = true; }
 
         return { touchLeaderboard: true, extra: { already: false, gained: { points: CHECKIN_POINTS, water: 1, seed, badges: newBadges, streak: e.streak.current } } };
     });
 }
 
-// ---------- Eco Plant ----------
 export function plant(store, username, now = Date.now()) {
     return mutate(store, username, now, (acc, e) => {
         if (e.plant.planted) return bad(409, 'PLANTED', 'Bạn đang có một cây rồi.');
@@ -205,18 +191,16 @@ export function harvest(store, username, now = Date.now()) {
         const p = e.plant;
         if (!p.planted || p.waterings < FRUIT_AT) return bad(409, 'NOT_READY', 'Cây chưa ra quả.');
         acc.points += HARVEST_POINTS;
-        pushHistory(acc, now, 'Thu hoạch Eco Plant', 'fa-apple-whole', HARVEST_POINTS);
+        pushHistory(acc, now, 'Thu hoạch Cây Xanh', 'fa-apple-whole', HARVEST_POINTS);
         p.planted = false;
         p.waterings = 0;
         p.lastWaterDay = '';
         p.harvests += 1;
-        p.seeds += 1;                                           // thưởng thêm 1 hạt giống để trồng vụ mới
+        p.seeds += 1;
         return { touchLeaderboard: true, extra: { gained: { points: HARVEST_POINTS, seed: true } } };
     });
 }
 
-// ---------- Nhiệm vụ xanh mỗi ngày ----------
-// Dựa trên sự tự giác (máy chủ không kiểm chứng được hành động ngoài đời): chỉ thưởng điểm nhỏ, tối đa 1 lần/ngày.
 export function completeMission(store, username, now = Date.now()) {
     return mutate(store, username, now, (acc, e, today) => {
         if (e.mission.day === today && e.mission.done) return bad(409, 'DONE', 'Bạn đã hoàn thành nhiệm vụ hôm nay.');
@@ -228,21 +212,19 @@ export function completeMission(store, username, now = Date.now()) {
     });
 }
 
-// ---------- Cửa hàng ----------
 export function buy(store, username, body, now = Date.now()) {
     const item = SHOP.find((it) => it.id === String(body?.itemId || ''));
     if (!item) return Promise.resolve(bad(400, 'BAD_ITEM', 'Vật phẩm không tồn tại.'));
     return mutate(store, username, now, (acc, e) => {
         if (e.shop.owned.includes(item.id)) return bad(409, 'OWNED', 'Bạn đã sở hữu vật phẩm này.');
-        if (acc.points - e.spent < item.price) return bad(402, 'NOT_ENOUGH', 'Bạn chưa đủ Eco Points.');
+        if (acc.points - e.spent < item.price) return bad(402, 'NOT_ENOUGH', 'Bạn chưa đủ Điểm Xanh.');
         e.spent += item.price;
         e.shop.owned.push(item.id);
-        if (item.kind === 'frame' && !e.shop.frame) e.shop.frame = item.id;     // khung đầu tiên tự đeo luôn
+        if (item.kind === 'frame' && !e.shop.frame) e.shop.frame = item.id;
         return { extra: { bought: item.id } };
     });
 }
 
-// itemId rỗng = gỡ khung
 export function equip(store, username, body, now = Date.now()) {
     const id = String(body?.itemId || '');
     const item = SHOP.find((it) => it.id === id);

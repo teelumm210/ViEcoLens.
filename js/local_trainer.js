@@ -7,7 +7,6 @@ const LocalTrainer = {
     classes: [],
     classMetadata: {}, 
 
-    // TensorFlow.js + MobileNet + KNN khá nặng và chỉ dùng cho chế độ Local -> chỉ tải khi thật sự cần.
     _loadScript(src) {
         return new Promise((resolve, reject) => {
             const s = document.createElement('script');

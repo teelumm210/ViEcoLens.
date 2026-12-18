@@ -87,7 +87,6 @@
     color: var(--primary);
 }
 
-/* Scan frame guide */
 .scan-frame {
     position: absolute;
     top: 50%;
@@ -149,7 +148,6 @@
     letter-spacing: 0.2px;
 }
 
-/* Camera placeholder */
 .camera-placeholder {
     position: absolute;
     inset: 0;
@@ -165,7 +163,6 @@
     z-index: 3;
 }
 
-/* Flash */
 .camera-flash {
     position: absolute;
     inset: 0;
@@ -189,7 +186,6 @@
     }
 }
 
-/* Points badge */
 .floating-badge {
     position: absolute;
     top: 80px;
@@ -211,7 +207,6 @@
     color: var(--primary);
 }
 
-/* Bottom camera controls bar */
 .cam-controls-bar {
     position: absolute;
     bottom: 0;
@@ -226,7 +221,6 @@
     z-index: 10;
 }
 
-/* On mobile, raise above bottom nav */
 @media (max-width: 960px) {
     .cam-controls-bar {
         bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
@@ -317,9 +311,6 @@
     transform: scale(0.96);
 }
 
-/* ================================================
-   2. RESULT BOTTOM SHEET
-   ================================================ */
 .result-sheet {
     position: absolute;
     bottom: 0;
@@ -336,7 +327,6 @@
     transition: transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* On mobile, leave room for bottom nav */
 @media (max-width: 960px) {
     .result-sheet {
         max-height: 70vh;
@@ -384,7 +374,6 @@
     }
 }
 
-/* Result content */
 .result-header {
     display: flex;
     align-items: flex-start;
@@ -534,9 +523,6 @@
     transform: scale(0.97);
 }
 
-/* ================================================
-   3. CHAT SCREEN
-   ================================================ */
 .chat-page {
     height: 100%;
     display: flex;
@@ -658,7 +644,7 @@
 
 .chat-input-wrapper input {
     flex: 1;
-    min-width: 0; /* cho ô nhập co lại trên màn hình hẹp, không đẩy nút gửi ra ngoài khung */
+    min-width: 0;
     height: 50px;
     border-radius: 25px;
     background: var(--bg-app);
@@ -695,13 +681,11 @@
     transform: scale(0.9);
 }
 
-/* Điện thoại: thu gọn khoảng đệm để ô nhập + nút mic + nút gửi luôn nằm đủ trong khung */
 @media (max-width: 480px) {
     .chat-input-wrapper { padding: 12px 14px; gap: 10px; }
     .chat-input-wrapper input { padding: 0 16px; }
 }
 
-/* ---- Giọng nói (voice.js) ---- */
 .voice-mic-btn {
     width: 46px;
     height: 46px;
@@ -845,9 +829,6 @@
     transform: translate(-50%, 0);
 }
 
-/* ================================================
-   4. PROFILE SCREEN
-   ================================================ */
 .profile-stat-card {
     border-radius: var(--radius-lg);
     padding: 44px 40px;
@@ -989,9 +970,6 @@
     font-weight: 500;
 }
 
-/* ================================================
-   5. LEADERBOARD SCREEN
-   ================================================ */
 .podium-section {
     display: flex;
     align-items: flex-end;
@@ -1161,9 +1139,6 @@
     font-weight: 800;
 }
 
-/* ================================================
-   6. WELCOME / SPLASH SCREEN
-   ================================================ */
 .welcome-screen {
     position: fixed;
     inset: 0;
@@ -1207,12 +1182,10 @@
 .welcome-bg-shapes .leaf:nth-child(3n + 2) { color: rgba(200, 255, 220, 0.6); }
 .welcome-bg-shapes .leaf:nth-child(3n) { color: rgba(74, 222, 128, 0.8); }
 
-/* Lá lớn (gần): mờ nhẹ, trong hơn; lá nhỏ (xa): rõ nét, nhạt hơn -> tạo chiều sâu */
 .welcome-bg-shapes .leaf-n { filter: blur(1.5px); --peak: 0.5; }
 .welcome-bg-shapes .leaf-m { --peak: 0.75; }
 .welcome-bg-shapes .leaf-f { --peak: 0.9; }
 
-/* Rơi chậm, đung đưa qua lại như gió nhẹ, chỉ nghiêng vài chục độ (không xoay vòng) */
 @keyframes leafFall {
     0%   { transform: translate3d(0, -12vh, 0) rotate(calc(var(--tilt) * -1)); opacity: 0; }
     8%   { opacity: var(--peak, 0.8); }
@@ -1223,7 +1196,6 @@
     100% { transform: translate3d(0, 114vh, 0) rotate(calc(var(--tilt) * -1)); opacity: 0; }
 }
 
-/* Thiết bị bật "giảm chuyển động": vẫn cho lá rơi nhưng rất chậm, đung đưa ít, không làm mờ */
 @media (prefers-reduced-motion: reduce) {
     .welcome-bg-shapes .leaf {
         animation-name: leafFall;
@@ -1236,13 +1208,11 @@
     }
 }
 
-/* Điện thoại: bớt lá lớn để không che chữ, giữ nhẹ máy */
 @media (max-width: 600px) {
     .welcome-bg-shapes .leaf { font-size: calc(var(--s) * 0.75); }
     .welcome-bg-shapes .leaf:nth-child(n + 15) { display: none; }
 }
 
-/* Chọn ngôn ngữ */
 .lang-switch {
     display: inline-flex;
     align-items: center;
@@ -1433,9 +1403,6 @@
     font-weight: 500;
 }
 
-/* ================================================
-   7. AI BOUNDING BOX (canvas styles kept for compatibility)
-   ================================================ */
 #bbox-canvas {
     position: absolute;
     top: 0;
@@ -1448,9 +1415,6 @@
     display: none;
 }
 
-/* ================================================
-   7. SCANNED IMAGE PREVIEW IN RESULT SHEET
-   ================================================ */
 .scanned-image-card {
     background: var(--bg-grey);
     border-radius: var(--radius-sm);
@@ -1486,9 +1450,6 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* ================================================
-   8. DIY UPCYCLE SECTION
-   ================================================ */
 .btn-diy {
     background: linear-gradient(135deg, #F5A623, #F7C948);
     color: #fff;
@@ -1656,9 +1617,6 @@
     opacity: 0.5;
 }
 
-/* ================================================
-   8. TÀI KHOẢN (auth.js)
-   ================================================ */
 .welcome-screen.auth-open {
     align-items: flex-start;
     overflow-y: auto;
@@ -1902,9 +1860,6 @@
     white-space: nowrap;
 }
 
-/* ================================================
-   9. HỌC & CHƠI (learn.js)
-   ================================================ */
 #learn-root { padding-bottom: 24px; }
 
 .learn-quota { margin-bottom: 16px; }
@@ -2036,9 +1991,6 @@
 .learn-tile.wrong { border-color: var(--danger); background: #FFF0F1; animation: learnShake 0.35s; }
 @keyframes learnShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 
-/* ================================================
-   10. GREENY LIVE (live.js)
-   ================================================ */
 .live-screen { background: #000; }
 .live-stage { position: absolute; inset: 0; overflow: hidden; background: #000; }
 #live-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -2102,7 +2054,6 @@
 }
 
 
-/* ===== Danh sách vật thể (nhận diện đa vật thể) ===== */
 .multi-items-card { margin-bottom: 14px; }
 .multi-items-card h5 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.4px; color: var(--text-muted); }
 .multi-items-list { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -2113,7 +2064,6 @@
 }
 .multi-chip.active { background: var(--c, #27C860); color: #fff; }
 
-/* Chi tiết vật thể ở Greeny Live */
 button.live-chip { border: none; font-family: inherit; cursor: pointer; }
 .live-chip.active { outline: 2px solid #fff; }
 .live-detail {
@@ -2135,11 +2085,9 @@ button.live-chip { border: none; font-family: inherit; cursor: pointer; }
 }
 
 
-/* ===== Tinh chỉnh Android / iOS (không đổi giao diện desktop) ===== */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 button, .live-chip, .live-ctl { touch-action: manipulation; }
 .live-talk { max-height: 26vh; max-height: 26dvh; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-/* iOS Safari tự phóng to trang khi bấm vào ô nhập có chữ < 16px */
 @media (pointer: coarse) {
     input[type="text"], input[type="password"], input[type="email"], input[type="search"], input[type="number"], input:not([type]), textarea {
         font-size: 16px !important;
@@ -2147,7 +2095,6 @@ button, .live-chip, .live-ctl { touch-action: manipulation; }
 }
 
 
-/* ===== Độ chắc chắn (mức, không hiện số %) + nguồn tra cứu — cùng tông xanh lá hiện có ===== */
 .trust-box { margin-top: 8px; }
 .trust-box.hidden { display: none; }
 .trust-badge {
@@ -2218,7 +2165,6 @@ button, .live-chip, .live-ctl { touch-action: manipulation; }
 .cite-mark { font-size: 10px; font-weight: 800; color: var(--primary-dark); margin: 0 1px; }
 .chat-trust { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-medium); }
 
-/* Greeny Live: chip Kiểm chứng + khung nguồn (nền kính tối, chữ trắng) */
 .live-verify {
     border: none; border-radius: 99px; padding: 7px 12px; margin-top: 6px; font-family: inherit; font-size: 12px; font-weight: 800;
     cursor: pointer; background: rgba(255, 255, 255, 0.92); color: var(--primary-dark); min-height: 34px;
@@ -2238,7 +2184,6 @@ button, .live-chip, .live-ctl { touch-action: manipulation; }
 }
 
 
-/* ===== Eco Streak + Eco Education (cùng tông xanh lá, dùng tốt trên điện thoại) ===== */
 .eco-entry {
     display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 16px; padding: 14px 16px; text-align: left;
     border: 1px solid var(--border-medium); border-radius: var(--radius-md); background: var(--bg-surface); cursor: pointer;
@@ -2333,12 +2278,10 @@ button, .live-chip, .live-ctl { touch-action: manipulation; }
 .eco-item-btn.on { background: var(--primary-light); color: var(--primary-dark); }
 .eco-item-btn:disabled { background: var(--bg-grey); color: var(--text-muted); cursor: default; }
 
-/* Khung hồ sơ */
 .eco-frame.frame_leaf { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--primary); }
 .eco-frame.frame_sun { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--gold), 0 0 12px rgba(245, 166, 35, 0.6); }
 .eco-frame.frame_aurora { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #8B5CF6, 0 0 14px rgba(59, 130, 246, 0.7); }
 
-/* Nhắc điểm danh */
 .eco-banner {
     position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom) + 14px);
     width: min(92vw, 420px); z-index: 9998; display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px;
@@ -2349,7 +2292,6 @@ button, .live-chip, .live-ctl { touch-action: manipulation; }
 .eco-banner-x { border: none; background: transparent; color: #fff; font-size: 16px; padding: 6px 8px; cursor: pointer; opacity: 0.8; }
 @media (min-width: 900px) { .eco-banner { bottom: 24px; } }
 
-/* Eco Education */
 .edu-tabs, .edu-subtabs { display: flex; gap: 8px; margin-bottom: 14px; }
 .edu-tab, .edu-subtab { flex: 1; min-height: 42px; border: 1px solid var(--border-medium); border-radius: 12px; background: var(--bg-surface); color: var(--text-muted); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
 .edu-tab.active, .edu-subtab.active { background: var(--primary-light); color: var(--primary-dark); border-color: var(--primary); }

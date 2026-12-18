@@ -1,8 +1,3 @@
-// edu.js — Eco Education: một ít kiến thức về xu hướng + Eco Social (bản thử nghiệm).
-//
-// Eco Social: người dùng đăng bài về tái chế / phân loại rác / sống xanh; AI (Gemini, chạy ở MÁY CHỦ) nhận xét theo 3 tiêu chí
-// đóng góp - hợp lý - sáng tạo rồi mới cộng điểm. Hai bài giống nhau về nội dung từ cùng tài khoản chỉ được cộng điểm một lần.
-// Mọi nội dung (kể cả bài của người khác) dựng bằng DOM + textContent, không bao giờ chèn thành HTML.
 (() => {
     'use strict';
 
@@ -11,7 +6,6 @@
     const POST_MIN = 30;
     const POST_MAX = 600;
 
-    // Kiến thức tham khảo tổng quát (không phải văn bản pháp lý)
     const TOPICS = [
         { id: 'circular', icon: 'fa-arrows-spin', title: 'Kinh tế tuần hoàn',
           text: 'Thay vì "khai thác - sản xuất - vứt bỏ", kinh tế tuần hoàn thiết kế sản phẩm để dùng lâu, sửa được, tái sử dụng và tái chế, giữ vật liệu trong vòng đời càng lâu càng tốt.' },
@@ -28,7 +22,7 @@
     ];
 
     const ROADMAP = {
-        icon: 'fa-users-gear', title: 'Hướng phát triển: Eco Social',
+        icon: 'fa-users-gear', title: 'Hướng phát triển: Cộng đồng Xanh',
         text: 'Một nền tảng cộng đồng nơi mọi người đăng bài về tái chế, phân loại rác và mẹo sống xanh. AI nhận xét mức đóng góp, độ hợp lý và sáng tạo rồi cộng điểm; bài trùng nội dung từ cùng tài khoản chỉ được tính một lần. Hướng mở rộng: kèm ảnh, bình luận, thử thách theo trường hoặc khu phố và kiểm duyệt cộng đồng.'
     };
 
@@ -40,8 +34,8 @@
         rejected: 'Bài chưa phù hợp nên không được đăng'
     };
 
-    let tab = 'learn';         // learn | social
-    let feedTab = 'feed';      // feed | mine
+    let tab = 'learn';
+    let feedTab = 'feed';
     let busy = false;
     let lastResult = null;
 
@@ -68,7 +62,7 @@
         try {
             if (navigator.share) { await navigator.share(payload); return; }
         } catch (e) {
-            if (e && e.name === 'AbortError') return;       // người dùng đóng hộp chia sẻ
+            if (e && e.name === 'AbortError') return;
         }
         try {
             await navigator.clipboard.writeText(`${payload.text}\n${payload.url}`);
@@ -78,7 +72,6 @@
         }
     }
 
-    // ---------- Tab "Kiến thức" ----------
     function topicCard(t, extraCls) {
         const c = el('article', 'edu-card' + (extraCls ? ' ' + extraCls : ''));
         const head = el('div', 'edu-card-head');
@@ -93,12 +86,11 @@
     function renderLearn(root) {
         root.appendChild(el('p', 'edu-intro', 'Kiến thức ngắn gọn về xu hướng bảo vệ môi trường. Nhấn "Chia sẻ" để gửi cho bạn bè. Đây là nội dung tham khảo tổng quát.'));
         const road = topicCard(ROADMAP, 'edu-road');
-        road.appendChild(button('edu-go', 'Thử Eco Social ngay', () => { tab = 'social'; render(); }, 'fa-solid fa-arrow-right'));
+        road.appendChild(button('edu-go', 'Thử Cộng đồng Xanh ngay', () => { tab = 'social'; render(); }, 'fa-solid fa-arrow-right'));
         root.appendChild(road);
         TOPICS.forEach((t) => root.appendChild(topicCard(t)));
     }
 
-    // ---------- Tab "Eco Social" ----------
     function scoreBar(label, v) {
         const r = el('div', 'edu-score');
         r.appendChild(el('span', '', label));
@@ -118,7 +110,7 @@
             c.appendChild(scoreBar('Sáng tạo', p.scores.creativity));
         }
         if (p.feedback) c.appendChild(el('p', 'edu-feedback', 'AI nhận xét: ' + p.feedback));
-        c.appendChild(el('div', 'edu-points', p.points > 0 ? `+${p.points} Eco Points` : 'Không cộng điểm'));
+        c.appendChild(el('div', 'edu-points', p.points > 0 ? `+${p.points} Điểm Xanh` : 'Không cộng điểm'));
         parent.appendChild(c);
     }
 
@@ -192,8 +184,8 @@
             const c = el('section', 'edu-card');
             const local = auth() && auth().isSignedIn && auth().isSignedIn() && auth().currentUser;
             c.appendChild(el('p', '', local
-                ? 'Tài khoản của bạn đang lưu trên thiết bị này. Hãy đăng nhập lại (cùng tên đăng nhập và mật khẩu) để chuyển lên máy chủ rồi đăng bài lên Eco Social (cần có mạng).'
-                : 'Đăng nhập tài khoản để đăng bài lên Eco Social và nhận điểm (cần có mạng).'));
+                ? 'Tài khoản của bạn đang lưu trên thiết bị này. Hãy đăng nhập lại (cùng tên đăng nhập và mật khẩu) để chuyển lên máy chủ rồi đăng bài lên Cộng đồng Xanh (cần có mạng).'
+                : 'Đăng nhập tài khoản để đăng bài lên Cộng đồng Xanh và nhận điểm (cần có mạng).'));
             c.appendChild(button('edu-go', 'Đăng nhập / Đăng ký', () => auth() && auth().showPanel('login'), 'fa-solid fa-right-to-bracket'));
             root.appendChild(c);
             return;
@@ -213,7 +205,7 @@
         btn.addEventListener('click', () => submit(ta, btn, counter));
         row.appendChild(btn);
         comp.appendChild(row);
-        comp.appendChild(el('p', 'edu-note', `AI chấm theo đóng góp, độ hợp lý và sáng tạo. Mỗi bài tối đa 20 Eco Points, tối đa 3 bài được cộng điểm mỗi ngày. Bài giống nhau về nội dung chỉ được cộng điểm một lần.`));
+        comp.appendChild(el('p', 'edu-note', `AI chấm theo đóng góp, độ hợp lý và sáng tạo. Mỗi bài tối đa 20 Điểm Xanh, tối đa 3 bài được cộng điểm mỗi ngày. Bài giống nhau về nội dung chỉ được cộng điểm một lần.`));
         if (lastResult) renderResult(comp, lastResult);
         root.appendChild(comp);
 
@@ -233,7 +225,7 @@
         if (!root) return;
         root.textContent = '';
         const tabs = el('div', 'edu-tabs');
-        [['learn', 'Kiến thức'], ['social', 'Eco Social (thử nghiệm)']].forEach(([id, label]) => {
+        [['learn', 'Kiến thức'], ['social', 'Cộng đồng Xanh (thử nghiệm)']].forEach(([id, label]) => {
             tabs.appendChild(button('edu-tab' + (tab === id ? ' active' : ''), label, () => { tab = id; render(); }));
         });
         root.appendChild(tabs);

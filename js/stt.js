@@ -1,16 +1,3 @@
-/**
- * ViEcoLens - stt.js
- * GIỌNG NÓI -> CHỮ ở ô chat (SpeechRecognition). Đây là chức năng RIÊNG:
- *   - Chỉ chuyển lời nói thành chữ trong ô #chat-input (hiện chữ ngay khi đang nói).
- *   - Không đọc to câu trả lời. Việc đọc to do js/voice.js lo (nút "Đọc to" / "Tự động đọc").
- *   - Không liên quan Greeny Live: voice chat realtime nằm ở js/live.js và có bộ nhận giọng riêng.
- *
- * MẶC ĐỊNH KHÔNG tự gửi: chữ nhận dạng được chỉ điền vào ô chat, người dùng tự bấm nút Gửi.
- *   Tùy chọn "Nói xong tự gửi" (Cài đặt › Giọng nói) vẫn còn, nhưng mặc định tắt.
- * Yêu cầu trong index.html: #voice-mic-btn, #chat-input, #send-btn, #voice-send-toggle
- * và <script src="js/stt.js"> (sau state.js).
- * app.js gọi ecoSTT.cancel() khi chuyển màn hình.
- */
 (() => {
     'use strict';
 
@@ -18,17 +5,16 @@
 
     const store = {
         get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-        set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ }; }
+        set(k, v) { try { localStorage.setItem(k, v); } catch (e) { }; }
     };
 
-    // Dùng chung đối tượng cài đặt với state.js (cùng khóa localStorage với trước đây).
     const settings = (window.ecoState && window.ecoState.voice) || { autoSend: store.get(LS_SEND) === '1' };
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     let recognition = null;
     let listening = false;
-    let abortRequested = false;    // true khi hủy nghe (chuyển màn hình) -> không tự gửi
+    let abortRequested = false;
 
     function toast(msg, ms = 3200) {
         let el = document.getElementById('voice-toast');
@@ -55,7 +41,7 @@
         const input = document.getElementById('chat-input');
         if (!input) return;
 
-        window.ecoVoice?.stop();          // đang đọc to thì dừng để mic không thu tiếng loa
+        window.ecoVoice?.stop();
         abortRequested = false;
 
         recognition = new SR();
@@ -106,15 +92,14 @@
 
     function stop() {
         if (recognition) {
-            try { recognition.stop(); } catch (e) { /* bỏ qua */ }
+            try { recognition.stop(); } catch (e) { }
         }
     }
 
-    // Hủy nghe: dừng ngay và KHÔNG gửi phần chữ đang nhận dạng dở.
     function cancel() {
         if (!recognition) return;
         abortRequested = true;
-        try { recognition.abort(); } catch (e) { /* bỏ qua */ }
+        try { recognition.abort(); } catch (e) { }
     }
 
     function toggle() {
@@ -146,7 +131,6 @@
     function init() {
         bindMicButton();
         bindSendToggle();
-        // Khi bắt đầu đọc to (voice.js) thì tự ngắt mic, không gửi chữ dở dang.
         document.addEventListener('eco:tts-start', cancel);
         window.addEventListener('pagehide', cancel);
     }

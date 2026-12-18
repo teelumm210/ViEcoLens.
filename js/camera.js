@@ -1,4 +1,3 @@
-// Xử lý camera
 const CameraManager = {
     videoElement: null,
     stream: null,
@@ -30,7 +29,6 @@ const CameraManager = {
             el.addEventListener('click', () => this.stop());
         });
 
-        // tự động bật cam nếu vào phần quét (chỉ khi không có welcome screen)
         if (document.getElementById('scan-screen')?.classList.contains('view-active')
             && !document.getElementById('welcome-screen')) {
             startCam();

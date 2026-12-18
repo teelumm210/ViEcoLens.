@@ -117,7 +117,6 @@ body {
     display: none !important;
 }
 
-/* ---- App Layout ---- */
 .app-layout {
     display: flex;
     width: 100vw;
@@ -125,7 +124,6 @@ body {
     height: 100dvh;
 }
 
-/* ---- Sidebar ---- */
 .sidebar {
     width: var(--sidebar-width);
     background-color: var(--bg-surface);
@@ -244,7 +242,6 @@ body {
     font-weight: 500;
 }
 
-/* ---- Main Content ---- */
 .main-content {
     flex: 1;
     position: relative;
@@ -329,7 +326,6 @@ body {
     transform: scale(1.1);
 }
 
-/* ---- Responsive ---- */
 @media (max-width: 960px) {
     .sidebar {
         display: none;
@@ -343,7 +339,6 @@ body {
         padding: 20px 20px calc(var(--mobile-nav-height) + var(--safe-area-bottom) + 20px);
     }
 }
-/* ---- Setting Screen ---- */
 .api-key-input {
     display: flex;
     align-items: center;
@@ -428,7 +423,6 @@ body {
     border-radius: 50px;
 }
 
-/* Trainer UI Fixes */
 .hover-lift {
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 }

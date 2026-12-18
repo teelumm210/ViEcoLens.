@@ -1,10 +1,13 @@
 [build]
-  publish = "."
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
 
 [functions]
   directory = "netlify/functions"
 
-# Mô hình AI nặng (50 MB+): cho trình duyệt giữ 7 ngày để lần mở sau (nhất là trên điện thoại) không phải tải lại.
 [[headers]]
   for = "/models/*"
   [headers.values]

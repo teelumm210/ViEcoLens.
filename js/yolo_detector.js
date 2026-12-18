@@ -63,14 +63,12 @@ const YoloDetector = {
         'bus': 'Xe buýt', 'truck': 'Xe tải', 'bird': 'Chim', 'cat': 'Mèo', 'dog': 'Chó'
     },
 
-    // Mô hình mặc định (YOLOv8n COCO) được giữ làm phương án dự phòng; mô hình rác riêng được ưu tiên.
-    // Đặt localStorage 'eco_yolo_model' = 'coco' để buộc dùng mô hình cũ.
     async init() {
         if (this.isLoading || this.isReady) return this.isReady;
         this.isLoading = true;
 
         let order = [this._wasteProfile, this._cocoProfile];
-        try { if (localStorage.getItem('eco_yolo_model') === 'coco') order = [this._cocoProfile]; } catch (e) { /* bỏ qua */ }
+        try { if (localStorage.getItem('eco_yolo_model') === 'coco') order = [this._cocoProfile]; } catch (e) { }
         if (this._forceCoco) order = [this._cocoProfile];
 
         for (const profile of order) {
@@ -103,16 +101,14 @@ const YoloDetector = {
         return false;
     },
 
-    // Chạy thử một ảnh trống ngay sau khi nạp: khởi tạo bộ nhớ/WASM sẵn, lần quét thật đầu tiên nhanh hơn rõ rệt.
     _warmUp() {
         try {
             const n = this.inputSize;
             const dummy = new ort.Tensor('float32', new Float32Array(3 * n * n).fill(0.45), [1, 3, n, n]);
-            this.session.run({ [this.session.inputNames[0]]: dummy }).catch(() => { /* bỏ qua */ });
-        } catch (e) { /* bỏ qua */ }
+            this.session.run({ [this.session.inputNames[0]]: dummy }).catch(() => { });
+        } catch (e) { }
     },
 
-    // Mô hình rác tải được nhưng chạy lỗi (thiếu bộ nhớ, thiếu toán tử...) -> chuyển hẳn sang mô hình COCO nhỏ.
     async _fallbackToCoco(err) {
         console.error('[YOLO] Mô hình rác chạy lỗi, chuyển sang YOLOv8n:', err);
         this._forceCoco = true;
@@ -129,7 +125,7 @@ const YoloDetector = {
         this.classNames = p.classNames;
         this.classNameVi = p.classNameVi;
         this.ignoredClasses = p.ignoredClasses;
-        this._pre = null;          // canvas tiền xử lý phụ thuộc kích thước đầu vào
+        this._pre = null;
     },
 
     async detect(imageSource) {
@@ -219,8 +215,6 @@ const YoloDetector = {
         };
     },
 
-    // Phát hiện nhanh cho video realtime: nhận canvas, không crop/không log, trả về TẤT CẢ vật thể (mảng).
-    // Trả về null nếu mô hình chưa sẵn sàng.
     async detectFrame(source) {
         if (!this.isReady || !this.session) return null;
         const w = source.width;
@@ -233,7 +227,7 @@ const YoloDetector = {
             results = await this.session.run({ [this.session.inputNames[0]]: tensor });
         } catch (err) {
             if (this.profileId === 'waste' && !this._forceCoco) await this._fallbackToCoco(err);
-            return null;                  // khung này bỏ qua; khung sau dùng mô hình dự phòng
+            return null;
         }
         const output = results[this.session.outputNames[0]];
         return this._postprocess(output, w, h, ratioX, ratioY, padX, padY);
@@ -254,16 +248,15 @@ const YoloDetector = {
         const padX = (this.inputSize - newW) / 2;
         const padY = (this.inputSize - newH) / 2;
 
-        ctx.fillStyle = '#727272';                  // xám 114: màu đệm chuẩn khi huấn luyện YOLO (letterbox)
+        ctx.fillStyle = '#727272';
         ctx.fillRect(0, 0, this.inputSize, this.inputSize);
         ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';         // thu nhỏ ảnh lớn mượt hơn -> giữ chi tiết cho mô hình
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, padX, padY, newW, newH);
 
         const imageData = ctx.getImageData(0, 0, this.inputSize, this.inputSize);
         const pixels = imageData.data;
 
-        // Điền thẳng vào một mảng (kênh R | G | B liên tiếp), không tạo 3 mảng trung gian -> nhanh hơn, ít rác bộ nhớ trên điện thoại.
         const plane = this.inputSize * this.inputSize;
         const tensorData = new Float32Array(3 * plane);
         for (let i = 0, p = 0; i < plane; i++, p += 4) {
@@ -289,7 +282,6 @@ const YoloDetector = {
 
         const data = output.data;
         const numDetections = output.dims[2];
-        // số lớp theo đầu ra thật của mô hình ([1, 4 + số lớp, số ô]); không vượt quá danh sách tên đã khai báo
         const numClasses = Math.min(this.classNames.length, output.dims[1] - 4);
 
         const candidates = [];
@@ -298,7 +290,7 @@ const YoloDetector = {
 
             let maxScore = 0;
             let maxClassIdx = 0;
-            let second = 0;          // điểm cao nhì: điểm YOLOv8 là sigmoid độc lập từng lớp, lớp nhì cao = dấu hiệu dễ nhầm
+            let second = 0;
             let secondIdx = -1;
 
             for (let c = 0; c < numClasses; c++) {
@@ -343,7 +335,6 @@ const YoloDetector = {
                 classIdx: maxClassIdx,
                 confidence: maxScore,
                 margin: maxScore - second,
-                // Lớp thay thế: chỉ giữ khi điểm lớp nhì đủ gần lớp nhất (>= 50%) và không nằm trong danh sách bỏ qua
                 alt: altName && second >= 0.5 * maxScore && !this.ignoredClasses.has(altName)
                     ? { class: altName, classVi: this.classNameVi[altName] || altName, score: second }
                     : null,
@@ -475,7 +466,6 @@ const YoloDetector = {
                         ctx.stroke();
                     });
 
-                    // Không hiển thị số %: điểm YOLO không phải xác suất đã hiệu chuẩn -> chỉ nêu mức chữ ngắn.
                     const label = det.displayName || `${det.classVi} · ${det.confidence >= 0.6 && !(det.margin < 0.12) ? 'chắc' : 'kiểm tra'}`;
                     const fontSize = Math.max(14, img.width * 0.022);
                     ctx.font = `bold ${fontSize}px Inter, sans-serif`;
@@ -519,7 +509,6 @@ const YoloDetector = {
     }
 };
 
-// ---- Hồ sơ mô hình ----
 YoloDetector._cocoProfile = {
     id: 'coco',
     modelPath: YoloDetector.modelPath,
@@ -530,7 +519,6 @@ YoloDetector._cocoProfile = {
     ignoredClasses: YoloDetector.ignoredClasses
 };
 
-// Mô hình riêng cho rác (YOLOv8m huấn luyện 8 nhóm chất liệu, đã chuyển sang ONNX, trọng số fp16, vào 384x384).
 YoloDetector._wasteProfile = {
     id: 'waste',
     modelPath: 'models/waste_384_fp16.onnx',

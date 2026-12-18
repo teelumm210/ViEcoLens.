@@ -1,25 +1,6 @@
-/**
- * ViEcoLens - voice.js
- * ĐỌC TO tiếng Việt (text-to-speech). Module này CHỈ lo phần đọc.
- *   - Giọng nói -> chữ ở ô chat: js/stt.js (window.ecoSTT)
- *   - Voice chat realtime (Greeny Live): js/live.js (có bộ nhận giọng riêng)
- *
- * Đọc to có 2 "động cơ":
- *   - device : giọng tiếng Việt có sẵn trong thiết bị (speechSynthesis).
- *   - gemini : giọng AI Gemini TTS (cần mạng + API key), rõ và tự nhiên hơn.
- * Chế độ "auto": có giọng tiếng Việt trên thiết bị thì dùng, không có thì dùng Gemini.
- * KHÔNG BAO GIỜ đọc tiếng Việt bằng giọng của ngôn ngữ khác (nguyên nhân gây đọc sai/khó nghe).
- *
- * Yêu cầu trong index.html: #voice-speak-btn, mục #voice-settings
- * và <script src="js/voice.js"> (sau state.js, trước gemini.js).
- * gemini.js gọi ecoVoice.speakReply() / speakScanResult() / speakCreative();
- * app.js gọi ecoVoice.stop() trong navigateTo().
- * Khi bắt đầu đọc, module phát sự kiện 'eco:tts-start' để stt.js tự ngắt mic.
- */
 (() => {
     'use strict';
 
-    // ---------- Cài đặt (dùng chung với state.js: window.ecoState.voice) ----------
     const LS = {
         auto: 'eco_voice_auto',
         rate: 'eco_voice_rate',
@@ -30,17 +11,16 @@
 
     const store = {
         get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
-        set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* bỏ qua */ } }
+        set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
     };
 
     const settings = (window.ecoState && window.ecoState.voice) || {
         autoSpeak: store.get(LS.auto) === '1',
         rate: parseFloat(store.get(LS.rate)) || 0.9,
-        engine: store.get(LS.engine) || 'auto',          // auto | device | gemini
-        deviceVoice: store.get(LS.device) || '',         // tên giọng thiết bị người dùng chọn ('' = tự chọn)
+        engine: store.get(LS.engine) || 'auto',
+        deviceVoice: store.get(LS.device) || '',
         geminiVoice: store.get(LS.gvoice) || 'Kore'
     };
-    // phòng khi state.js cũ chưa có các trường mới
     if (!settings.engine) settings.engine = 'auto';
     if (settings.deviceVoice == null) settings.deviceVoice = '';
     if (!settings.geminiVoice) settings.geminiVoice = 'Kore';
@@ -48,15 +28,14 @@
     const synth = window.speechSynthesis;
 
     let speaking = false;
-    let speakId = 0;               // mỗi lần đọc/dừng tăng 1 để bỏ qua sự kiện của lần đọc cũ
-    let currentSource = null;      // 'chat-screen' | 'scan-screen' | 'live-screen' | null
-    let currentUtterance = null;   // GIỮ tham chiếu: Chrome có thể "thu rác" utterance làm tiếng bị cụt giữa chừng
-    let startTimer = null;         // hẹn giờ bắt đầu đọc (chờ sau cancel)
-    let watchdog = null;           // phòng khi trình duyệt không bắn sự kiện onend
-    let playCancel = null;         // hủy đoạn âm thanh Gemini đang phát
-    let doneCb = null;             // gọi khi đọc XONG (dùng cho trò chuyện rảnh tay ở Live)
+    let speakId = 0;
+    let currentSource = null;
+    let currentUtterance = null;
+    let startTimer = null;
+    let watchdog = null;
+    let playCancel = null;
+    let doneCb = null;
 
-    // ---------- Tiện ích ----------
     function toast(msg, ms = 3200) {
         let el = document.getElementById('voice-toast');
         if (!el) {
@@ -70,8 +49,6 @@
         toast._t = setTimeout(() => el.classList.remove('show'), ms);
     }
 
-    // ---------- Xử lý văn bản trước khi đọc ----------
-    // Bước 1: HTML -> văn bản, giữ chỗ ngắt câu (<br>, <li>, <p>...) để các ý không dính liền nhau.
     function cleanText(raw) {
         if (!raw) return '';
         const html = String(raw)
@@ -81,14 +58,12 @@
         return normalize(text);
     }
 
-    // Bước 2 (thuần chuỗi): bỏ markdown/URL/emoji, đọc đúng số - ký hiệu - từ viết tắt, chuẩn hóa dấu câu.
     function normalize(text) {
         text = String(text || '')
             .replace(/https?:\/\/\S+/g, ' ')
-            .replace(/^\s*[-•*]\s+/gm, '')                              // gạch đầu dòng
+            .replace(/^\s*[-•*]\s+/gm, '')
             .replace(/[*_`#~>]+/g, ' ')
             .replace(/\p{Extended_Pictographic}/gu, ' ')
-            // --- ký hiệu & từ viết tắt hay gặp (để giọng tiếng Việt không đánh vần sai) ---
             .replace(/(\d)\s*%/g, '$1 phần trăm')
             .replace(/°\s*C\b/g, ' độ xê')
             .replace(/\bkg\b/gi, ' ki-lô-gam')
@@ -100,23 +75,19 @@
             .replace(/\bPP\b/g, 'pê pê')
             .replace(/&/g, ' và ')
             .replace(/(\p{L})\s*\/\s*(\p{L})/gu, '$1 hoặc $2')
-            // --- số: "1.000" = một nghìn, "2.5" / "2,5" = hai phẩy năm ---
             .replace(/\b\d{1,3}(?:\.\d{3})+\b/g, (m) => m.replace(/\./g, ''))
             .replace(/(\d)[.,](\d)/g, '$1 phẩy $2')
-            // --- dấu câu ---
-            .replace(/\s*\n\s*/g, '. ')                                 // xuống dòng = hết ý
+            .replace(/\s*\n\s*/g, '. ')
             .replace(/\s+/g, ' ')
-            .replace(/([.!?…])(\s*[.,;:])+/g, '$1')                     // ". ." / ".." -> "."
-            .replace(/([,;:])\s*\./g, '$1')                             // ":." -> ":"
-            .replace(/\s+([.,;:!?…])/g, '$1')                           // "a ." -> "a."
-            .replace(/[,;:\s]+$/, '')                                   // bỏ dấu phẩy/hai chấm treo ở cuối
+            .replace(/([.!?…])(\s*[.,;:])+/g, '$1')
+            .replace(/([,;:])\s*\./g, '$1')
+            .replace(/\s+([.,;:!?…])/g, '$1')
+            .replace(/[,;:\s]+$/, '')
             .trim();
         if (text && !/[.!?…]$/.test(text)) text += '.';
         return text;
     }
 
-    // Chia thành các đoạn <= max ký tự theo CÂU để không bị cụt giữa chừng.
-    // Dấu kết câu phải đi kèm khoảng trắng/hết chuỗi nên số như "2.5" không bị cắt.
     function chunk(text, max = 120) {
         const sentences = text.match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|$)/g) || [text];
         const out = [];
@@ -128,7 +99,7 @@
                 cur = (cur + ' ' + s).trim();
             } else {
                 if (cur) out.push(cur);
-                while (s.length > max) {                                // câu quá dài: cắt tiếp theo dấu phẩy / khoảng trắng
+                while (s.length > max) {
                     let cut = Math.max(s.lastIndexOf(',', max), s.lastIndexOf(';', max));
                     if (cut < 40) cut = s.lastIndexOf(' ', max);
                     if (cut < 1) cut = max;
@@ -142,7 +113,6 @@
         return out;
     }
 
-    // Soạn thành câu hoàn chỉnh: "Đây là chai nhựa, thuộc nhóm rác tái chế. <gợi ý>"
     function composeScan(name, tag, suggestion) {
         name = String(name || '').trim().replace(/[.!?…]+$/, '');
         const t = String(tag || '').trim().toLowerCase();
@@ -152,13 +122,12 @@
         return `${head} ${suggestion || ''}`.trim();
     }
 
-    // ---------- Giọng tiếng Việt của thiết bị ----------
     const isViVoice = (v) => /^vi([-_]|$)/i.test(v.lang || '') || /vi[eệ]t/i.test(v.name || '');
 
     function voiceScore(v) {
         let s = 0;
         const n = v.name || '';
-        if (/natural|neural|online/i.test(n)) s += 4;                   // giọng neural (Edge/Windows)
+        if (/natural|neural|online/i.test(n)) s += 4;
         if (/google/i.test(n)) s += 3;
         if (v.localService) s += 1;
         if (/^vi[-_]VN$/i.test(v.lang || '')) s += 1;
@@ -183,16 +152,14 @@
         const hasVi = !!getDeviceVoice();
         if (settings.engine === 'gemini') return 'gemini';
         if (settings.engine === 'device') return hasVi ? 'device' : 'none';
-        return hasVi ? 'device' : 'gemini';                              // auto
+        return hasVi ? 'device' : 'gemini';
     }
 
-    // Trình duyệt tải danh sách giọng bất đồng bộ -> nạp lại nhiều lần cho chắc.
     function loadVoices() {
         populateVoiceSelect();
         refreshVoiceStatus();
     }
 
-    // ---------- Đọc bằng giọng thiết bị ----------
     function speakDevice(text, id, wait, lax) {
         if (!synth) { toast('Trình duyệt chưa hỗ trợ đọc to.'); finish(id); return; }
         const voice = getDeviceVoice();
@@ -200,7 +167,6 @@
 
         const parts = chunk(text, 120);
 
-        // Đọc TUẦN TỰ từng đoạn: đoạn sau chỉ bắt đầu khi đoạn trước đã xong.
         const next = (i) => {
             if (id !== speakId) return;
             if (i >= parts.length) { finish(id); return; }
@@ -222,21 +188,19 @@
             u.onend = advance;
             u.onerror = (e) => {
                 if (id !== speakId) return;
-                if (e && (e.error === 'canceled' || e.error === 'interrupted')) return;   // do mình chủ động dừng
-                advance();                                                               // lỗi một đoạn -> đọc tiếp đoạn sau
+                if (e && (e.error === 'canceled' || e.error === 'interrupted')) return;
+                advance();
             };
 
             currentUtterance = u;
             synth.speak(u);
 
-            // Chốt chặn: trình duyệt "quên" bắn onend thì tự chuyển đoạn.
             clearTimeout(watchdog);
             watchdog = setTimeout(() => {
                 if (id === speakId && !advanced && !synth.speaking && !synth.pending) advance();
             }, Math.max(4000, (parts[i].length * 140) / (settings.rate || 1)));
         };
 
-        // Gọi speak() ngay sau cancel() làm Chrome/Android nuốt mất đầu câu -> chờ một nhịp.
         clearTimeout(startTimer);
         startTimer = setTimeout(() => next(0), wait ? 150 : 0);
     }
@@ -245,16 +209,14 @@
         toast('Thiết bị chưa có giọng đọc tiếng Việt. Hãy chọn "Giọng AI Gemini" trong Cài đặt › Giọng nói, hoặc cài giọng Tiếng Việt cho thiết bị.', 6000);
     }
 
-    // ---------- Đọc bằng giọng AI Gemini ----------
-    // Thử lần lượt các model TTS (model mới trước); nhớ model đã chạy được.
     const GEMINI_TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-3.1-flash-tts-preview'];
     let workingModel = null;
-    const audioCache = new Map();                                       // "giọng|văn bản" -> Promise<Blob>
-    const ttsAudio = new Audio();                                       // MỘT phần tử dùng lại (iOS chỉ cần "mở khóa" một lần)
+    const audioCache = new Map();
+    const ttsAudio = new Audio();
 
     function geminiBody(model, text) {
         const voice = settings.geminiVoice || 'Kore';
-        const legacy = /3\.1|2\.5/.test(model);                         // định dạng giọng của model đời cũ
+        const legacy = /3\.1|2\.5/.test(model);
         return {
             contents: [{ role: 'user', parts: [{ text }] }],
             generationConfig: {
@@ -270,7 +232,6 @@
         return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     }
 
-    // PCM 16-bit mono -> file WAV phát được bằng <audio>
     function pcmToWav(pcm, rate = 24000) {
         const buf = new ArrayBuffer(44 + pcm.length);
         const v = new DataView(buf);
@@ -288,7 +249,7 @@
         const mime = inlineData.mimeType || inlineData.mime_type || '';
         const isWav = /wav/i.test(mime) || (bytes.length > 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF');
         if (isWav) return new Blob([bytes], { type: 'audio/wav' });
-        const rate = parseInt((/rate=(\d+)/i.exec(mime) || [])[1], 10) || 24000;   // L16 thô -> thêm header WAV
+        const rate = parseInt((/rate=(\d+)/i.exec(mime) || [])[1], 10) || 24000;
         return pcmToWav(bytes, rate);
     }
 
@@ -308,7 +269,7 @@
                         if (window.ecoGeminiGateway.isNoKeyError(eb)) { const e = new Error('Máy chủ chưa có API Key Gemini'); e.code = 'nokey'; throw e; }
                     }
                     if (res.status === 401 || res.status === 403) { const e = new Error('API Key không hợp lệ'); e.code = 'badkey'; throw e; }
-                    continue;                                            // 400/404/429/5xx -> thử model kế tiếp
+                    continue;
                 }
                 const json = await res.json();
                 const part = (json.candidates?.[0]?.content?.parts || []).find((p) => (p.inlineData || p.inline_data)?.data);
@@ -327,13 +288,12 @@
         throw err;
     }
 
-    // Có cache: đọc lại cùng một câu không tốn thêm lượt gọi API.
     function geminiAudio(text) {
         const k = (settings.geminiVoice || 'Kore') + '|' + text;
         if (audioCache.has(k)) return audioCache.get(k);
         const p = fetchGeminiAudio(text);
         audioCache.set(k, p);
-        p.catch(() => audioCache.delete(k));                             // lỗi thì không giữ trong cache
+        p.catch(() => audioCache.delete(k));
         if (audioCache.size > 30) audioCache.delete(audioCache.keys().next().value);
         return p;
     }
@@ -348,7 +308,7 @@
                 URL.revokeObjectURL(url);
                 err ? reject(err) : resolve();
             };
-            playCancel = () => { try { ttsAudio.pause(); } catch (e) { /* bỏ qua */ } done(); };
+            playCancel = () => { try { ttsAudio.pause(); } catch (e) { } done(); };
             ttsAudio.onended = () => done();
             ttsAudio.onerror = () => done(new Error('audio'));
             ttsAudio.src = url;
@@ -361,8 +321,8 @@
     }
 
     async function speakGemini(text, id) {
-        let parts = chunk(text, 220);                                    // đoạn dài hơn để ít lần gọi API
-        if (parts.length && parts[0].length > 110) {                     // đoạn ĐẦU ngắn hơn -> Gemini tạo âm thanh xong sớm, nghe được tiếng nhanh hơn
+        let parts = chunk(text, 220);
+        if (parts.length && parts[0].length > 110) {
             const first = chunk(parts[0], 100)[0];
             const rest = text.slice(text.indexOf(first) + first.length).trim();
             if (first && first.length < parts[0].length && rest) parts = [first, ...chunk(rest, 220)];
@@ -373,7 +333,6 @@
             for (let i = 0; i < parts.length; i++) {
                 const blob = await pending;
                 if (id !== speakId) return;
-                // tải sẵn đoạn kế tiếp trong lúc đang phát đoạn này
                 pending = i + 1 < parts.length ? geminiAudio(parts[i + 1]) : null;
                 if (pending) pending.catch(() => {});
                 played = true;
@@ -385,7 +344,7 @@
             if (id !== speakId) return;
             console.warn('[Voice] Gemini TTS:', e);
             const blocked = e && e.name === 'NotAllowedError';
-            if ((!played || blocked) && synth && e.code !== 'nokey' && e.code !== 'badkey') {   // dự phòng: giọng của thiết bị (kể cả khi chưa có nhãn tiếng Việt)
+            if ((!played || blocked) && synth && e.code !== 'nokey' && e.code !== 'badkey') {
                 toast('Giọng AI chưa dùng được, chuyển sang giọng của thiết bị.');
                 speakDevice(text, id, false, true);
                 return;
@@ -399,7 +358,6 @@
         }
     }
 
-    // ---------- Điều khiển đọc ----------
     function finish(id) {
         if (id !== speakId) return;
         clearTimeout(watchdog);
@@ -412,15 +370,13 @@
         if (cb) { try { cb(); } catch (e) { console.warn('[Voice] onDone lỗi:', e); } }
     }
 
-    // opts.onDone: hàm gọi khi đọc xong (không gọi nếu bị ngắt bằng stop() hoặc bị câu mới thay thế)
     function speak(raw, source, opts) {
         const text = cleanText(raw);
         if (!text) { if (opts && opts.onDone) opts.onDone(); return; }
 
         const wasActive = !!(synth && (synth.speaking || synth.pending));
         stopSpeaking();
-        // báo cho module nhập giọng nói (stt.js) tự ngắt mic, tránh mic thu lại tiếng loa
-        try { document.dispatchEvent(new CustomEvent('eco:tts-start')); } catch (e) { /* bỏ qua */ }
+        try { document.dispatchEvent(new CustomEvent('eco:tts-start')); } catch (e) { }
 
         const engine = resolveEngine();
         const id = ++speakId;
@@ -447,8 +403,6 @@
         refreshUI();
     }
 
-    // iOS/Safari chỉ cho phát âm thanh sau lần chạm đầu tiên của người dùng:
-    // "mở khóa" cả speechSynthesis lẫn phần tử <audio> để tính năng tự động đọc sau này có tiếng.
     function unlockAudio() {
         try {
             if (synth) {
@@ -456,7 +410,7 @@
                 u.volume = 0;
                 synth.speak(u);
             }
-        } catch (e) { /* bỏ qua */ }
+        } catch (e) { }
         try {
             const url = URL.createObjectURL(pcmToWav(new Uint8Array(480), 24000));
             ttsAudio.src = url;
@@ -465,10 +419,9 @@
                 p.then(() => { if (!speaking) ttsAudio.pause(); URL.revokeObjectURL(url); })
                  .catch(() => URL.revokeObjectURL(url));
             }
-        } catch (e) { /* bỏ qua */ }
+        } catch (e) { }
     }
 
-    // ---------- Giao diện (phần tử đã có sẵn trong index.html) ----------
     function bindSpeakButton() {
         const btn = document.getElementById('voice-speak-btn');
         if (!btn || btn.dataset.voiceBound) return;
@@ -566,7 +519,6 @@
         if (test) test.textContent = speaking && currentSource === null ? 'Dừng' : 'Nghe thử';
     }
 
-    // ---------- Gắn vào luồng sẵn có của app ----------
     const $ = (id) => document.getElementById(id);
     const textOf = (el) => (el ? (el.textContent || '').replace(/\s+/g, ' ').trim() : '');
     const asSentence = (t) => {
@@ -575,7 +527,6 @@
     };
     const isShown = (el) => !!el && !el.classList.contains('hidden');
 
-    // Phần "Độ an toàn môi trường": ưu tiên số trên vòng tròn (số chữ có thể đang chạy hiệu ứng đếm).
     function readSafetyPercent() {
         const dash = $('safety-circle')?.style.strokeDasharray || '';
         const m = /^\s*([\d.]+)/.exec(dash);
@@ -584,7 +535,6 @@
         return Number.isFinite(t) ? t : null;
     }
 
-    // Mục "Ý tưởng tái chế sáng tạo": chỉ có chữ khi người dùng đã mở và AI đã tạo xong.
     function creativeText() {
         const section = $('diy-section');
         const ideas = $('diy-ideas');
@@ -603,17 +553,14 @@
         return parts.join(' ');
     }
 
-    // Đọc TẤT CẢ thông tin đang hiển thị ở màn hình kết quả (và mục Sáng tạo nếu đang mở).
-    // info có thể truyền trực tiếp (lúc tự động đọc ngay sau khi quét), không có thì lấy từ màn hình.
     function composeAll(info) {
         const name = info ? info.name : textOf($('item-name'));
         const tag = info ? info.tag : textOf($('item-tag'));
         const pct = info && info.percentage != null ? Math.round(info.percentage) : readSafetyPercent();
         const desc = info ? info.description : textOf($('safety-description'));
-        const sug = info ? info.suggestion : ($('ai-suggestion')?.innerHTML || '');   // giữ HTML để cleanText ngắt ý
+        const sug = info ? info.suggestion : ($('ai-suggestion')?.innerHTML || '');
 
         const parts = [composeScan(name, tag, '')];
-        // Độ chắc chắn thấp (mức 1-2): nói rõ là chưa chắc, không đọc số.
         const lvl = info && info.trust ? info.trust.level : Number($('trust-badge')?.dataset.level);
         if (lvl && lvl <= 2) parts.push('Mình chưa chắc lắm, bạn kiểm tra lại giúp nhé.');
         if (!info) {
@@ -636,8 +583,6 @@
         return composeAll(null);
     }
 
-    // gemini.js gọi trực tiếp các hàm này (setupChat, updateResultUI, setupDIYButton).
-    // Đọc câu trả lời chat CHỈ khi bật "Tự động đọc" (nhập giọng nói thành chữ không còn tự đọc nữa).
     function speakReply(text) {
         if (settings.autoSpeak) speak(text, 'chat-screen');
     }
@@ -647,7 +592,6 @@
         speak(composeAll(result), 'scan-screen');
     }
 
-    // Người dùng mở mục Sáng tạo (đã tạo xong) và đang bật "Tự động đọc" -> đọc luôn nội dung mục đó.
     function speakCreative() {
         if (!settings.autoSpeak) return;
         const t = creativeText();
@@ -661,7 +605,7 @@
         if (synth) {
             loadVoices();
             synth.addEventListener?.('voiceschanged', loadVoices);
-            let tries = 0;                                               // Safari/Android không phải lúc nào cũng bắn voiceschanged
+            let tries = 0;
             const poll = setInterval(() => {
                 loadVoices();
                 if (getViVoices().length || ++tries > 12) clearInterval(poll);
@@ -684,7 +628,6 @@
         init();
     }
 
-    // API công khai
     window.ecoVoice = {
         speak,
         unlock: unlockAudio,
