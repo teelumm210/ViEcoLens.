@@ -309,11 +309,46 @@ const GeminiManager = {
     _dedupeItems(items) {
         const kept = [];
         items.forEach((it) => {
-            const dup = kept.some((k) => k.name.toLowerCase() === it.name.toLowerCase()
-                && k.boundingBox && it.boundingBox && this._boxIou(k.boundingBox, it.boundingBox) >= 0.6);
+            const nm = it.name.toLowerCase();
+            const dup = kept.some((k) => {
+                const kn = k.name.toLowerCase();
+                if (k.boundingBox && it.boundingBox) {
+                    const iou = this._boxIou(k.boundingBox, it.boundingBox);
+                    if (kn === nm && iou >= 0.6) return true;
+                    return iou >= 0.8 && (kn.includes(nm) || nm.includes(kn) || k.tag === it.tag);
+                }
+                return !k.boundingBox && !it.boundingBox && kn === nm;
+            });
             if (!dup) kept.push(it);
         });
         return kept;
+    },
+
+    _salvageArray(text) {
+        const t = String(text || '');
+        const start = t.indexOf('[');
+        if (start < 0) return null;
+        const out = [];
+        let depth = 0, inStr = false, esc = false, objStart = -1;
+        for (let i = start + 1; i < t.length; i++) {
+            const c = t[i];
+            if (inStr) {
+                if (esc) esc = false;
+                else if (c === '\\') esc = true;
+                else if (c === '"') inStr = false;
+                continue;
+            }
+            if (c === '"') inStr = true;
+            else if (c === '{') { if (depth === 0) objStart = i; depth++; }
+            else if (c === '}') {
+                depth--;
+                if (depth === 0 && objStart >= 0) {
+                    try { out.push(JSON.parse(t.slice(objStart, i + 1))); } catch (e) { }
+                    objStart = -1;
+                }
+            }
+        }
+        return out.length ? out : null;
     },
 
     _normalizeTrustFields(r) {
@@ -376,7 +411,7 @@ const GeminiManager = {
             return l;
         });
         return 'Máy dò đưa ra giả thuyết (có thể SAI, hãy tự kiểm tra bằng ảnh, đừng mặc định đồng ý):\n' + lines.join('\n') +
-            '\nNếu ảnh ủng hộ giả thuyết khác, hãy chọn theo ảnh và ghi rõ trong visual_cues.';
+            '\nNếu ảnh ủng hộ giả thuyết khác, hãy chọn theo ảnh và ghi rõ trong visual_cues. Máy dò có thể bỏ sót: vẫn phải liệt kê MỌI vật khác nhìn thấy trong ảnh, kể cả khác loại, không chỉ các vật ở trên.';
     },
 
     _shrinkForAI(dataUrl, maxSide = 1280) {
@@ -417,7 +452,13 @@ const GeminiManager = {
 
             const aiText = await this.callGeminiAPI(MULTI_SYSTEM_INSTRUCTION, contents, 0.4, { fast: true, schema: MULTI_SCHEMA });
             const m = aiText.match(/\[[\s\S]*\]/);
-            let parsed = this.parseJSONResponse(m ? m[0] : aiText);
+            let parsed;
+            try {
+                parsed = this.parseJSONResponse(m ? m[0] : aiText);
+            } catch (parseErr) {
+                parsed = this._salvageArray(aiText);
+                if (!parsed) throw parseErr;
+            }
             if (parsed && !Array.isArray(parsed)) parsed = parsed.items || parsed.objects || [parsed];
             if (!Array.isArray(parsed) || !parsed.length) return false;
 
